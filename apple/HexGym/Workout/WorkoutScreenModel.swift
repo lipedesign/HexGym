@@ -87,6 +87,10 @@ nonisolated struct WorkoutText: Sendable {
     right = text("Right")
   }
 
+  // As duas palavras dos lados, para a pílula das duas linhas do par ter a largura da maior, como a
+  // sidepill do openGym (#322).
+  var sides: [String] { [left, right] }
+
   // "Esquerda" e "Direita": o lado de uma série com tempo por lado, pelo L ou R do motor.
   func side(_ side: String?) -> String? {
     switch side {
@@ -143,6 +147,9 @@ nonisolated struct WorkoutRow: Identifiable, Equatable, Sendable {
   let warmup: Bool
   // "Esquerda" ou "Direita" numa série com tempo por lado; nil nas outras.
   let side: String?
+  // As duas palavras dos lados numa série com tempo por lado, e [] nas outras: a pílula mede a maior, e as
+  // duas linhas do par ficam com a mesma largura.
+  let sideNames: [String]
   // "60 kg × 8", ou o texto do motor; vazio numa série que o motor não leu.
   let line: String
   let done: Bool
@@ -251,7 +258,7 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
         let label = text.label(numbers[index], warmup: set.warmup, side: side)
         let spoken = Self.spoken(set, label: label, mode: entry.mode, unit: unit, text: text)
         return WorkoutRow(
-          ref: ref, number: String(numbers[index]), warmup: set.warmup, side: side, line: set.line, done: set.done,
+          ref: ref, number: String(numbers[index]), warmup: set.warmup, side: side, sideNames: side == nil ? [] : text.sides, line: set.line, done: set.done,
           current: ref == current, spoken: set.done ? text.spokenDone(spoken, warmup: set.warmup) : spoken,
           markLabel: text.markLabel(numbers[index], warmup: set.warmup, side: side),
           mark: WorkoutSetMark(entry: position, set: index, done: !set.done))
@@ -373,8 +380,9 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
       .formatted(.measurement(width: .wide, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0))).locale(locale))
   }
 
-  // O alvo, quando ele se lê: o exLine do openGym escreve "undefined" num alvo sem séries ou sem
-  // repetições, que um aparelho antigo pode ter deixado.
+  // O alvo, quando ele se lê. Desde a issue #161 o motor não escreve mais "undefined" nem "NaN" (o campo
+  // que falta sai do texto, no texts.js), e esta checagem fica só como defesa, para um motor velho ou um
+  // texto que ninguém previu não chegar à tela. Um alvo vazio também não aparece.
   private static func readable(_ target: String) -> String? {
     let trimmed = target.trimmingCharacters(in: .whitespaces)
     guard !trimmed.isEmpty, !trimmed.contains("undefined"), !trimmed.contains("NaN") else { return nil }

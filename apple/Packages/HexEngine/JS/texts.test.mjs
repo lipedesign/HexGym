@@ -115,15 +115,22 @@ test('the side not done yet reads with a plain hyphen, where openGym writes an e
 test('a target without reps loses the reps instead of saying undefined', () => {
   const now = open('veio-do-opengym')
   // A rosca do treino que veio do openGym tem só o modo e o lado no alvo, e o exLine dava
-  // "1 × undefined · 0/lado".
-  assert.equal(active(now).entries[2].target, '1 série · por lado')
+  // "1 × undefined · 0/lado". Sem as séries no alvo, ela não diz "1 série" sobre um cartão de duas
+  // (achado 2 do QA do PR #162): sai só o "por lado".
+  assert.equal(active(now).entries[2].target, 'por lado')
+  assert.equal(active(now).entries[2].sets.length, 2)
+  assert.equal(targetText({ mode: 'reps', sets: 2, side: true }, 'kg'), '2 séries · por lado')
+  assert.equal(targetText({ mode: 'reps', weight: 20, side: true }, 'kg'), '20 kg · por lado')
+  assert.equal(targetText({ mode: 'reps' }, 'kg'), '')
+  assert.equal(targetText({ mode: 'reps', sets: 1 }, 'kg'), '1 série')
   assert.equal(targetText({ mode: 'reps', sets: 3 }, 'kg'), '3 séries')
   assert.equal(targetText({ mode: 'reps', sets: 3, weight: 20 }, 'kg'), '3 séries · 20 kg')
   assert.equal(targetText({ mode: 'reps', sets: 3, setsMax: 4, weight: 20, bodyweight: true }, 'kg'), '3-4 séries · +20 kg')
   assert.equal(setsRepsText({ mode: 'reps', sets: 2 }), '2 séries')
-  // Um número que não é número sai do alvo: as séries ficam com o padrão do openGym (1), e a carga some.
+  // Um número que não é número sai do alvo: com as repetições, as séries ficam com o padrão do openGym
+  // (1), e a carga some; sem as repetições também, não sobra nada.
   assert.equal(targetText({ mode: 'reps', sets: 'três', reps: 8, weight: NaN }, 'kg'), '1 × 8')
-  assert.equal(targetText({ mode: 'reps', reps: null, weight: 'x' }, 'kg'), '1 série')
+  assert.equal(targetText({ mode: 'reps', reps: null, weight: 'x' }, 'kg'), '')
   // Uma pirâmide sem nenhum alvo que se leia sai, e o alvo volta a ser o de séries e repetições.
   assert.equal(targetText({ mode: 'reps', sets: 2, reps: 8, pyramid: [null, 'x'] }, 'kg'), '2 × 8')
   assert.equal(targetText({ mode: 'reps', pyramid: [12, null, 'max'] }, 'kg'), '12 · Máx')

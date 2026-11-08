@@ -7,8 +7,9 @@
 //     "D -" (o openGym não tem um texto para "não feito");
 //   - nenhum "undefined" nem "NaN": um número do alvo que não é número sai do alvo antes do openGym ler.
 //     Os que têm um padrão no openGym (as séries, os segundos, os minutos e a velocidade) ficam com o
-//     padrão dele; o alvo sem repetições perde as repetições e o "8/lado" que sai delas, e diz só as
-//     séries ("1 série · por lado").
+//     padrão dele; o alvo sem repetições perde as repetições e o "8/lado" que sai delas, e diz só o que
+//     tem: as séries, quando o alvo tem, a carga e o "por lado" ("2 séries · por lado", ou só "por lado"
+//     num alvo que também não tem as séries, rodada 2 do PR #162).
 // Só o texto que o motor escreve passa por aqui: o que a pessoa digitou (o nome de uma rotina, uma
 // nota) chega às telas como está, para o editor gravar de volta o mesmo texto.
 import { exLine, isPerSide, modeOf, setLabel, setsRepsOf } from '../../../../frontend/src/lib/history.js'
@@ -39,24 +40,29 @@ export function readableTarget(cfg) {
 // Um alvo de repetições sem o número de repetições (o de um aparelho antigo, ou feito à mão).
 const noReps = cfg => modeOf(cfg) === 'reps' && !isPyramid(cfg) && !(cfg.reps > 0)
 
-// "1 série" ou "3-5 séries": as séries de um alvo sem repetições, com a faixa da progressão tripla.
+// "1 série" ou "3-5 séries": as séries de um alvo sem repetições, com a faixa da progressão tripla; ''
+// quando o alvo não tem as séries. Um alvo sem séries não diz "1 série" (o padrão do openGym), porque
+// o treino pode ter outra conta de linhas embaixo dele.
 function setsOnly(cfg) {
-  const n = cfg.sets || 1
+  const n = cfg.sets
+  if (!(n > 0)) return ''
   return cfg.setsMax > n ? t('{0} sets', `${n}-${cfg.setsMax}`) : tn('{0} set', '{0} sets', n)
 }
 
 /**
  * O alvo de um exercício, como o exLine do openGym ("3 × 8-12 · 60 kg · 4-6/lado"). Sem repetições,
- * ficam as séries, a carga e o "por lado" ("1 série · por lado").
+ * fica o que o alvo tem, entre as séries, a carga e o "por lado" ("2 séries · por lado", "por lado"),
+ * ou '' quando ele não tem nada disso.
  */
 export function targetText(cfg, unit, speedUnit) {
   const c = readableTarget(cfg)
   if (!noReps(c)) return plain(exLine(c, unit, speedUnit))
-  // A carga é a do exLine: o mesmo alvo com uma repetição e sem os lados, menos o "1 × 1" do começo.
+  // A carga é a do exLine: o mesmo alvo com uma repetição e sem os lados, menos o "1 × 1" do começo e
+  // o " · " antes dela.
   const one = { ...c, reps: 1, side: false }
   delete one.repsMin
-  const load = exLine(one, unit, speedUnit).slice(setsRepsOf(one).length)
-  return plain(setsOnly(c) + load + (isPerSide(c) ? ' · ' + t('per side') : ''))
+  const load = exLine(one, unit, speedUnit).slice(setsRepsOf(one).length).replace(/^ · /, '')
+  return plain([setsOnly(c), load, isPerSide(c) ? t('per side') : ''].filter(Boolean).join(' · '))
 }
 
 /** As séries e as repetições de um slot, como o setsRepsOf ("3 × 8-12"); sem repetições, as séries. */
