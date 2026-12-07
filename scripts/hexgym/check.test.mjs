@@ -454,11 +454,18 @@ test('the app part builds the app and the Watch without signing, then runs the H
 // simctl list devices available --json, com o SIMCTL; e ao xcresulttool get test-results summary, com
 // o resumo gravado na pasta do --path, ou com erro, sem ele.
 const PICKED = 'C7976575-8AEE-427B-AB22-EB5C92AE5817'
+// O OWN é o simulador que uma sessão pede no HEXGYM_SIMULATOR (issue #168): um iPhone pelo
+// deviceTypeIdentifier, com outro nome e num iOS que não é o mais novo.
+const OWN = 'E58B8EC6-613D-433B-895E-958478630AE5'
+const type = name => `com.apple.CoreSimulator.SimDeviceType.${name}`
 const SIMCTL = JSON.stringify({ devices: {
-  'com.apple.CoreSimulator.SimRuntime.iOS-26-4': [{ udid: 'A0C4D3F2-C323-4966-8241-83A9FDADD60E', name: 'iPhone 17', isAvailable: true }],
+  'com.apple.CoreSimulator.SimRuntime.iOS-26-4': [
+    { udid: 'A0C4D3F2-C323-4966-8241-83A9FDADD60E', name: 'iPhone 17', isAvailable: true, deviceTypeIdentifier: type('iPhone-17') },
+    { udid: OWN, name: 'HexGym-141', isAvailable: true, deviceTypeIdentifier: type('iPhone-17-Pro') },
+  ],
   'com.apple.CoreSimulator.SimRuntime.iOS-27-0': [
-    { udid: '0E263758-BDC6-4924-930C-6D2FC92A545D', name: 'iPad (A16)', isAvailable: true },
-    { udid: PICKED, name: 'iPhone 17 Pro', isAvailable: true },
+    { udid: '0E263758-BDC6-4924-930C-6D2FC92A545D', name: 'iPad (A16)', isAvailable: true, deviceTypeIdentifier: type('iPad-A16') },
+    { udid: PICKED, name: 'iPhone 17 Pro', isAvailable: true, deviceTypeIdentifier: type('iPhone-17-Pro') },
   ],
 } })
 const SUMMARY = JSON.stringify({ result: 'Failed', totalTestCount: 8, passedTests: 6, failedTests: 1, skippedTests: 1, expectedFailures: 0 })
@@ -523,10 +530,12 @@ test('an xcodebuild test that writes no result bundle counts zero, and its part 
 // DEVELOPER_DIR do ambiente, e o xcodebuild e o xcrun de mentira no começo do PATH. Os dois builds
 // não levam -resultBundlePath e contam zero; a rodada de testes vai para o iPhone que o pickSimulator
 // escolhe na lista do xcrun simctl, com -parallel-testing-enabled NO, e só ela conta: 6. Todas as
-// chamadas levam o mesmo DEVELOPER_DIR.
+// chamadas levam o mesmo DEVELOPER_DIR. O HEXGYM_SIMULATOR de quem roda os testes não entra: sem ele,
+// a escolha é a de sempre.
+const { HEXGYM_SIMULATOR: __, ...WITHOUT_SIMULATOR } = WITHOUT_CONTEXT
 test('the app part runs the two builds and the test run on the picked iPhone, and only the test run counts', t => {
   const xcode = fakeXcode(t, { report: true })
-  const env = { ...WITHOUT_CONTEXT, ...xcode.env }
+  const env = { ...WITHOUT_SIMULATOR, ...xcode.env }
   const r = runPart(copiedCheck(t), 'app', env)
   assert.equal(r.status, 0, r.stderr)
   assert.match(r.stdout, /\ntestes contados: app 6\nok\n$/)
@@ -547,4 +556,23 @@ test('the app part runs the two builds and the test run on the picked iPhone, an
   assert.deepEqual(tests.argv, [...project, '-scheme', 'HexGym', '-destination', `id=${PICKED}`, ...derived, '-parallel-testing-enabled', 'NO', '-resultBundlePath', bundle, 'test'])
   assert.equal(tests.countFile, null)
   assert.ok(app.countFile && watch.countFile, 'os builds são outro comando e recebem o arquivo da conta, em que nada grava')
+})
+
+// A parte app com o HEXGYM_SIMULATOR (issue #168): a rodada de testes vai para o simulador pedido, e
+// não para o iPhone do iOS mais novo. Um udid que não está na lista faz a parte falhar antes da rodada
+// de testes, com o udid e o comando que lista os simuladores, sem cair em outro aparelho.
+test('the app part runs the tests on the simulator in HEXGYM_SIMULATOR, and stops on one that does not fit', t => {
+  const xcode = fakeXcode(t, { report: true })
+  const own = runPart(copiedCheck(t), 'app', { ...WITHOUT_SIMULATOR, ...xcode.env, HEXGYM_SIMULATOR: OWN })
+  assert.equal(own.status, 0, own.stderr)
+  const tests = xcode.seen().find(c => c.tool === 'xcodebuild' && c.argv.at(-1) === 'test')
+  assert.equal(tests.argv[tests.argv.indexOf('-destination') + 1], `id=${OWN}`)
+
+  const other = fakeXcode(t, { report: true })
+  const missing = '3F0A9B1C-0000-4000-8000-000000000000'
+  const r = runPart(copiedCheck(t), 'app', { ...WITHOUT_SIMULATOR, ...other.env, HEXGYM_SIMULATOR: missing })
+  assert.notEqual(r.status, 0)
+  assert.ok(r.stderr.includes(missing), r.stderr)
+  assert.ok(r.stderr.includes('xcrun simctl list devices available'), r.stderr)
+  assert.ok(!other.seen().some(c => c.tool === 'xcodebuild' && c.argv.at(-1) === 'test'), 'a rodada de testes não roda')
 })
