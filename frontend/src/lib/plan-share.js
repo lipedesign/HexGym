@@ -9,6 +9,9 @@
 //     a page break — each exercise, and each routine that fits, stays in one place. It lives
 //     in lib/plan-print.js, so this file loads without the print code.
 
+import { cleanCircuit } from './circuit.js'
+import { normalizeTempo } from './tempo.js'
+import { warmupModeOf, ownRowsOf } from './warmup-ramp.js'
 import { EXIDX, canonicalExId, isBodyweightEq, isCustomEx } from './exercises.js'
 import { cleanBackups } from './routine-backups.js'
 import { cleanUrl } from './media-refs.js'
@@ -17,15 +20,20 @@ import { isPyramid, normalizePyramid, normalizePyramidRest, normalizePyramidWeig
 import { isBackoff } from './backoff.js'
 import { dbLoadOf } from './dumbbells.js'
 import { MAX_TRIPLE_SETS } from './progression.js'
-import { uid, todayISO } from './format.js'
+import { uid, todayISO, weekOrder, routineCount } from './format.js'
 import { t } from './i18n-core.js'
-import { convertWeight } from './units.js'
-import { clampIncline, hasIncline } from './incline.js'
-import { MUSCLES, inMuscleOrder } from './muscles.js'
+import { convertStep, convertWeight } from './units.js'
+import { exUnitPin, withExUnit } from './ex-unit.js'
+import { clampIncline, hasIncline, clampLevel, hasLevel } from './incline.js'
+import { MUSCLES, MUSCLE_MODEL, inMuscleOrder } from './muscles.js'
 import { SG_NAME_MAX } from './superset-meta.js'
 import { normalizeAliases } from './exercise-aliases.js'
+import { bundleProgramme, importedProgramme, programmeById, programmeRoutineIds, programmesOf, IMPORT_MAX_PROGRAMMES } from './programmes.js'
 
 const PLAN_FMT = 1
+// Programmes (#159) ride in a plan file as `programmes`, versioned on their own (`programme_fmt`)
+// so the file stays a format-1 plan: an older app reads its routines and weekdays and skips them.
+const PROGRAMME_FMT = 1
 const WEEK_DAYS = [1, 2, 3, 4, 5, 6, 0]   // every getDay() index; only the reader's own
                                           // screen puts them in an order (see weekOrder)
 const PLAN_UNITS = new Set(['kg', 'lb'])
@@ -51,7 +59,7 @@ function convertedExercise(e, sourceUnit, destinationUnit) {
   const out = { ...e }
   if (out.weight != null) out.weight = convertWeight(out.weight, sourceUnit, destinationUnit)
   // A timed increment is seconds, not a load. Rep-mode increments are load overrides.
-  if (modeOf(out) === 'reps' && out.inc > 0) out.inc = convertWeight(out.inc, sourceUnit, destinationUnit)
+  if (modeOf(out) === 'reps' && out.inc > 0) out.inc = convertStep(out.inc, sourceUnit, destinationUnit, 2)
   if (Array.isArray(out.pyramidWeight)) out.pyramidWeight = out.pyramidWeight.map(w => (w > 0 ? convertWeight(w, sourceUnit, destinationUnit) : w))
   return out
 }
@@ -80,11 +88,18 @@ function cleanEx(e) {
     if (e.min != null) o.min = e.min
     if (e.speed != null) o.speed = e.speed
     if (hasIncline(e)) o.incline = clampIncline(e.incline)
+    if (hasLevel(e)) o.level = clampLevel(e.level)
   } else if (mode === 'time') {
     // Written out even though 'reps' is the fallback for a non-cardio id: a plan file that
     // dropped the mode would turn a 45-second plank into a 45-rep one at the other end.
     o.mode = 'time'
     if (e.sec != null) o.sec = e.sec
+    if (e.weight) o.weight = e.weight
+  } else if (mode === 'distance') {
+    // A carry or a sled by the metre (#1011): without the mode a shared 3 × 40 m farmer's walk
+    // arrived at the default 20 m, and a lift switched to distance as reps with no reps.
+    o.mode = 'distance'
+    if (e.m != null) o.m = e.m
     if (e.weight) o.weight = e.weight
   } else {
     if (e.reps != null) o.reps = e.reps
@@ -121,6 +136,8 @@ function cleanEx(e) {
   // Triple progression's set ceiling (progression.js tripleSetsOf), rep work only.
   if (mode === 'reps' && e.setsMax > 0) o.setsMax = Math.min(MAX_TRIPLE_SETS, Math.round(e.setsMax))
   if (e.repsMax != null) o.repsMax = e.repsMax
+  // Shorter rests' floor (progression.js densityRestOf), rep work only.
+  if (mode === 'reps' && e.restMin > 0) o.restMin = Math.round(e.restMin)
   // The exercise's own rest (issue #10) is part of how it is prescribed, so it travels too —
   // only when set, so a plan that never asked for one leaves the recipient's own default
   // timer in charge. parsePlan and mergePlan carry it through by spread.
@@ -142,10 +159,18 @@ function cleanEx(e) {
     const name = cleanSgName(e.sgName), rest = cleanRestSec(e.sgRest)
     if (name) o.sgName = name
     if (rest) o.sgRest = rest
+    // A circuit, AMRAP, EMOM or intervals (lib/circuit.js) is how the group is done, so it travels too.
+    const circuit = cleanCircuit(e.sgCircuit)
+    if (circuit) o.sgCircuit = circuit
   }
   if (e.note) o.note = e.note
+  // The lifting tempo (#572) is how the exercise is prescribed too; reps work only.
+  if (mode === 'reps' && normalizeTempo(e.tempo)) o.tempo = normalizeTempo(e.tempo)
   const warm = cleanWarmupSets(e.warmupSets)
   if (warm) o.warmupSets = warm
+  // The warm-up choice and a block of your own (lib/warmup-ramp.js) travel with the routine: the
+  // rows are shares of the work weight, so they mean the same in either unit.
+  Object.assign(o, cleanWarmupChoice(e))
   // Drop-sets and rest-pause are part of how the exercise is prescribed, not a logging detail.
   // Without this a shared "3x5 with a double drop" arrived at the other end as a plain 3x5,
   // silently — parsePlan's `dropped` counter only tracks exercises it cannot resolve at all.
@@ -159,6 +184,14 @@ function cleanEx(e) {
 function cleanWarmupSets(v) {
   const n = Math.round(Number(v)) || 0
   return n > 0 ? Math.min(MAX_PLANNED_WARMUPS, n) : 0
+}
+
+/** The slot's warm-up choice and its own rows, cleaned, as fields to spread (none when it follows Settings). */
+function cleanWarmupChoice(e) {
+  const mode = warmupModeOf(e)
+  if (!mode) return {}
+  const rows = mode === 'own' ? ownRowsOf(e) : []
+  return { warmup: mode, ...(rows.length ? { warmupRows: rows } : {}) }
 }
 
 /** A positive whole number of seconds or nothing — the same gate cleanEx applies on the way
@@ -178,16 +211,21 @@ function cleanSgName(v) {
 export function cleanIntensifier(x) {
   const type = x && x.type
   if (type === 'dropset') {
-    return { type, count: Math.max(1, Math.round(Number(x.count)) || 1), pct: Math.max(5, Math.round(Number(x.pct)) || 20) }
+    // `on: 'last'`: only the last work set drops (Reddit); left out, every set does, as before.
+    return { type, count: Math.max(1, Math.round(Number(x.count)) || 1), pct: Math.max(5, Math.round(Number(x.pct)) || 20), ...(x.on === 'last' ? { on: 'last' } : {}) }
   }
   if (type === 'restpause') {
     return { type, totalReps: Math.max(1, Math.round(Number(x.totalReps)) || 1), restSec: Math.max(5, Math.round(Number(x.restSec)) || 15) }
+  }
+  if (type === 'cluster') {
+    return { type, size: Math.min(50, Math.max(1, Math.round(Number(x.size)) || 3)), restSec: Math.max(5, Math.round(Number(x.restSec)) || 20) }
   }
   return null
 }
 
 // The muscles the map can draw, plus the one label the form gives a cardio exercise.
-const CUSTOM_MUSCLES = new Set([...MUSCLES, 'cardiovascular system'])
+// The whole shoulder ('deltoids') still travels: an exercise nobody split into heads yet (#638).
+const CUSTOM_MUSCLES = new Set([...MUSCLES, 'deltoids', 'cardiovascular system'])
 const muscleList = v => inMuscleOrder([...new Set((Array.isArray(v) ? v : []).filter(m => CUSTOM_MUSCLES.has(m)))])
 
 /** A custom exercise with its own metadata — equipment, muscles, description — in the shape
@@ -208,14 +246,17 @@ function cleanCustom(c) {
   const url = cleanUrl(c.url)
   if (url) o.url = url
   if (typeof c.eq === 'string' && c.eq) o.eq = c.eq
-  const prim = muscleList(c.primaries)
-  const sm = muscleList(c.secondaries).filter(m => !prim.includes(m))
+  // From before the 1.4.5 split (no `mv: 2`, an older app's file or exercise): "Lats & upper back"
+  // was one muscle, so it is both, and what goes on is in the new model and says so.
+  const split = list => (c.mv === MUSCLE_MODEL || !Array.isArray(list) ? list : list.flatMap(m => (m === 'upper-back' ? ['lats', 'upper-back'] : [m])))
+  const prim = muscleList(split(c.primaries))
+  const sm = muscleList(split(c.secondaries)).filter(m => !prim.includes(m))
   // `tg` is the legacy single primary; the form keeps it equal to the first primary.
   const tg = prim[0] || (CUSTOM_MUSCLES.has(c.tg) ? c.tg : '')
   if (tg) o.tg = tg
   if (prim.length) o.primaries = prim
   if (sm.length) o.secondaries = sm
-  if (prim.length || sm.length) o.muscleGroups = [...prim, ...sm]
+  if (prim.length || sm.length) { o.muscleGroups = [...prim, ...sm]; o.mv = MUSCLE_MODEL }
   return o
 }
 
@@ -238,7 +279,25 @@ export function buildPlanBundle(S, name) {
   // written after are read the same way at the other end.
   const week = {}
   WEEK_DAYS.forEach(d => { if (S.week?.[d]?.length) week[d] = [].concat(S.week[d]) })
-  return { opengym_plan: PLAN_FMT, exported: todayISO(), name: name || '', unit, week, routines, customEx }
+  const programmes = programmesOf(S).map(bundleProgramme).filter(Boolean)
+  // The plan's exercises that are shown in a weight unit of their own (#657), so a shared lb
+  // machine arrives as one. The numbers stay in the file's `unit`; an older app skips the map.
+  const exUnit = Object.fromEntries([...usedIds].map(id => [id, exUnitPin(S, id)]).filter(([, u]) => u))
+  return { opengym_plan: PLAN_FMT, exported: todayISO(), name: name || '', unit, week, routines, customEx,
+    ...(Object.keys(exUnit).length ? { exUnit } : {}),
+    ...(programmes.length ? { programme_fmt: PROGRAMME_FMT, programmes } : {}) }
+}
+
+/**
+ * One programme as a plan file: its routines, its weekdays as the file's week (what an older app
+ * imports as the schedule), and the programme itself. Null for an unknown id.
+ */
+export function buildProgrammeBundle(S, id) {
+  const p = programmeById(S, id)
+  if (!p) return null
+  const ids = new Set(programmeRoutineIds(S, p))
+  const sub = { ...S, routines: (S.routines || []).filter(r => ids.has(r.id)), week: p.days || {}, programmes: { [p.id]: p } }
+  return buildPlanBundle(sub, p.name)
 }
 
 /**
@@ -281,28 +340,41 @@ export function parsePlan(raw, destinationUnit = 'kg') {
       const sideRest = cleanRestSec(e.sideRestSec)
       const sideOff = !!e.side && e.sideRestOff === true
       const incline = clampIncline(e.incline)
+      const level = clampLevel(e.level)
       // Planned substitutes: the catalogue's only, as they are exported.
       const subs = cleanBackups(Array.isArray(e.subs) ? e.subs.map(x => (typeof x === 'string' ? canonicalExId(x) : x)) : [], known.has(e.id) ? e.id : canonicalExId(e.id), x => !known.has(x) && !!EXIDX[x] && !isCustomEx(EXIDX[x]))
       // Superset meta only means something on a member of a superset; on a lone exercise it is dropped.
       const sgName = e.sg ? cleanSgName(e.sgName) : ''
       const sgRest = e.sg ? cleanRestSec(e.sgRest) : 0
+      const sgCircuit = e.sg ? cleanCircuit(e.sgCircuit) : null
       const pyramid = normalizePyramid(e.pyramid)
       const pyramidRest = pyramid.length ? normalizePyramidRest(e.pyramidRest, pyramid.length) : []
       const pyramidWeight = pyramid.length ? normalizePyramidWeight(e.pyramidWeight, pyramid.length) : []
-      const { warmupSets, intensifier, restSec, restOff: _restOff, warmupRestSec, warmupRestOff: _warmOff, sideRestSec: _sideRest, sideRestOff: _sideOff, subs: _subs, pyramid: _pyramid, pyramidRest: _pyramidRest, pyramidWeight: _pyramidWeight, sgName: _sgName, sgRest: _sgRest, incline: _incline, ...passthrough } = e
+      const warmChoice = cleanWarmupChoice(e)
+      const inc = Number(e.inc)   // a string step passed "> 0" and then reached the weight sums as one
+      const { warmupSets, warmup: _warmup, warmupRows: _warmupRows, intensifier, restSec, restOff: _restOff, warmupRestSec, warmupRestOff: _warmOff, sideRestSec: _sideRest, sideRestOff: _sideOff, subs: _subs, subCfg: _subCfg, pyramid: _pyramid, pyramidRest: _pyramidRest, pyramidWeight: _pyramidWeight, sgName: _sgName, sgRest: _sgRest, sgCircuit: _sgCircuit, incline: _incline, level: _level, tempo: _tempo, inc: _inc, ...passthrough } = e
       if (!known.has(passthrough.id)) passthrough.id = canonicalExId(passthrough.id)
-      return convertedExercise({ ...passthrough, ...(pyramid.length ? { pyramid } : {}), ...(pyramidRest.length ? { pyramidRest } : {}), ...(pyramidWeight.length ? { pyramidWeight } : {}), ...(warm ? { warmupSets: warm } : {}), ...(intens ? { intensifier: intens } : {}), ...(rest ? { restSec: rest } : restOff ? { restOff: true } : {}), ...(warmOff ? { warmupRestOff: true } : warmRest ? { warmupRestSec: warmRest } : {}), ...(sideOff ? { sideRestOff: true } : sideRest ? { sideRestSec: sideRest } : {}), ...(subs.length ? { subs } : {}), ...(sgName ? { sgName } : {}), ...(sgRest ? { sgRest } : {}), ...(incline > 0 ? { incline } : {}) }, sourceUnit || destination, destination)
+      return convertedExercise({ ...passthrough, ...(pyramid.length ? { pyramid } : {}), ...(pyramidRest.length ? { pyramidRest } : {}), ...(pyramidWeight.length ? { pyramidWeight } : {}), ...(warm ? { warmupSets: warm } : {}), ...warmChoice, ...(intens ? { intensifier: intens } : {}), ...(rest ? { restSec: rest } : restOff ? { restOff: true } : {}), ...(warmOff ? { warmupRestOff: true } : warmRest ? { warmupRestSec: warmRest } : {}), ...(sideOff ? { sideRestOff: true } : sideRest ? { sideRestSec: sideRest } : {}), ...(subs.length ? { subs } : {}), ...(sgName ? { sgName } : {}), ...(sgRest ? { sgRest } : {}), ...(sgCircuit ? { sgCircuit } : {}), ...(incline > 0 ? { incline } : {}), ...(level > 0 ? { level } : {}), ...(Number.isFinite(inc) && inc > 0 ? { inc } : {}), ...(normalizeTempo(_tempo) ? { tempo: normalizeTempo(_tempo) } : {}) }, sourceUnit || destination, destination)
     })
   }))
+  // Exercise units (#657): only kg or lb, and only for exercises the plan still holds.
+  const inPlan = new Set(routines.flatMap(r => r.ex.map(e => e.id)))
+  const exUnit = Object.fromEntries(Object.entries(data.exUnit && typeof data.exUnit === 'object' && !Array.isArray(data.exUnit) ? data.exUnit : {})
+    .map(([id, u]) => [known.has(id) ? id : canonicalExId(id), u])
+    .filter(([id, u]) => (u === 'kg' || u === 'lb') && inPlan.has(id)))
   return {
     name: (data.name || '').trim(),
     routines,
     week: data.week || {},
+    exUnit,
     customEx,
     dropped,
     routineCount: routines.length,
     exerciseCount: routines.reduce((n, r) => n + r.ex.length, 0),
     scheduledDays: WEEK_DAYS.filter(d => data.week?.[d]?.length).length,
+    // A newer programme format than this app reads is left out rather than half understood.
+    programmes: Array.isArray(data.programmes) && !(Number(data.programme_fmt) > PROGRAMME_FMT)
+      ? data.programmes.filter(p => p && typeof p === 'object' && !Array.isArray(p)).slice(0, IMPORT_MAX_PROGRAMMES) : [],
     // `unit` is the unit of the returned prescriptions. `sourceUnit` is null for a legacy file;
     // that absence means its numbers were intentionally treated as already in `destination`.
     unit: destination,
@@ -357,6 +429,21 @@ export function mergePlan(s, bundle, { schedule } = {}) {
       if (ids.length) s.week[d] = ids
     })
   }
+  // An exercise the plan shows in a unit of its own (#657) is pinned the same here, unless this
+  // profile already made its own choice for it.
+  for (const [id, u] of Object.entries(source.exUnit || {})) {
+    const nid = exIdMap[id] || canonicalExId(id)
+    if (s.exUnit && typeof s.exUnit === 'object' && s.exUnit[nid]) continue
+    s.exUnit = withExUnit(s.exUnit, nid, u)
+  }
+  // Programmes, over the routines just added (lib/programmes.js importedProgramme). Never started.
+  let programmes = 0
+  for (const p of source.programmes || []) {
+    const got = importedProgramme(p, ridMap, exIdMap)
+    if (!got) continue
+    s.programmes = { ...(s.programmes && typeof s.programmes === 'object' ? s.programmes : {}), [got.id]: got }
+    programmes++
+  }
   // `ids`: the new routines' ids in the plan's order, for a caller that puts them in a rotation.
-  return { routines: source.routines.length, ids: source.routines.map(r => ridMap[r.id]) }
+  return { routines: source.routines.length, ids: source.routines.map(r => ridMap[r.id]), programmes }
 }

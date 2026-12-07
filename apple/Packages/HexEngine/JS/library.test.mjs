@@ -115,11 +115,12 @@ test('exercise() names every muscle group it has, the ones outside MUSCLES too',
   assert.deepEqual(JSON.parse(R.exercise('nao-existe')).muscleNames, {})
 })
 
-test('facets() has the 18 muscle groups and the 11 body parts, named in the language', () => {
+// Desde o openGym 1.4.5 são 21 grupos: o ombro em três cabeças e o dorsal fora das costas altas.
+test('facets() has the 21 muscle groups and the 11 body parts, named in the language', () => {
   open()
   const facets = JSON.parse(R.facets())
   assert.deepEqual(facets.muscles.map(m => m.id), MUSCLES)
-  assert.equal(facets.muscles.length, 18)
+  assert.equal(facets.muscles.length, 21)
   assert.equal(facets.muscles.find(m => m.id === 'chest').name, 'Peito')
   assert.equal(facets.bodyParts.length, 11)
   assert.equal(facets.bodyParts.find(b => b.id === 'upper legs').name, 'pernas')

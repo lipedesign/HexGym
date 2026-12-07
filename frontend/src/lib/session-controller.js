@@ -367,7 +367,10 @@ const ACTIONS = {
       need(S.active == null, a.type, 'já há um treino em andamento')
       need(typeof a.id === 'string' && a.id.length > 0, a.type, 'id precisa ser um texto')
       need(Array.isArray(a.routineIds) && a.routineIds.every(id => typeof id === 'string'), a.type, 'routineIds precisa ser uma lista de textos')
-      const { entries, routineIds, routines } = buildCombinedEntries(S, a.routineIds)
+      // Desde o openGym 1.4.5, o session-start.js lê o dia do treino em S.active.d e, sem treino,
+      // o relógio (todayISO, para o programa, a semana de deload e o alvo do dia). O dia vem do
+      // agora, como o d do treino abaixo, para o controlador continuar sem ler o relógio.
+      const { entries, routineIds, routines } = buildCombinedEntries({ ...S, active: { d: isoOf(new Date(now)) } }, a.routineIds)
       const bw = Array.isArray(S.bodyweight) ? lastBW(S)?.w : null
       s.active = {
         id: a.id, d: isoOf(new Date(now)), start: now,

@@ -194,6 +194,22 @@ V2_TERM_CHANGES = {
     'latissimus dorsi': ['upperBack', 'teresMajor'],
     'sternocleidomastoid': ['sternocleidomastoid'],
     'levator scapulae': ['neckBack'],
+    # Desde o openGym 1.4.5 o catálogo diz a cabeça do ombro (#638 de lá).
+    'front delts': ['frontDeltoid'],
+    'side delts': ['deltoids'],
+    'rear delts': ['rearDeltoid'],
+}
+# Os grupos do muscleMap que o openGym 1.4.5 separou (muscles.js: o ombro em três cabeças e o
+# dorsal fora das costas altas) e as regiões da v2 que cada um acende. Um grupo daqui não é
+# estreitado pelo texto: ele já diz a parte. O "upper-back" de agora são as costas altas sem o
+# dorsal (no muscles.js, "rhomboids" vai para ele), então acende só os romboides; o "lats" é o
+# dorsal com o redondo maior, como o termo "lats". O "deltoids" genérico segue como antes.
+V2_SPLIT_GROUPS = {
+    'front-delts': ['frontDeltoid'],
+    'side-delts': ['deltoids'],
+    'rear-delts': ['rearDeltoid'],
+    'lats': ['upperBack', 'teresMajor'],
+    'upper-back': ['rhomboids'],
 }
 # Nome no app (os 18 grupos do Watch e do widget) e nome em português de cada região pintada.
 V2_REGION_PT = {
@@ -293,6 +309,15 @@ TRAPS = frozenset(G['trapezius'])
 UPPER_BACK = frozenset(G['upper-back'])
 ABS = frozenset(G['abs'])
 LEGS = frozenset(G['quadriceps'] + G['adductors'] + ['gluteal'])
+TRUNK = ABS | {'obliques'}
+
+
+def within(p, *groups):
+    """True quando o primário é só de um dos grupos, inteiro ou em parte. Desde o openGym 1.4.5 o
+    catálogo diz a cabeça do ombro, o dorsal e os oblíquos, e o primário que chega às regras é
+    parte do grupo que elas esperavam inteiro (o desenvolvimento chega só com o deltoide frontal)."""
+    return bool(p) and any(p <= g for g in groups)
+
 
 CHEST_MOVE = re.compile(r'bench press|chest press|floor press|\bpress\b|\bpress[- ]?ups?\b|push[- ]?ups?\b'
                         r'|\bfly\b|\bflyes?\b|\bflys\b|cross[- ]?over|pec (deck|dec)\b')
@@ -374,7 +399,7 @@ def research_name_rules(e, p, s):
 
     level = incline_level(n)
     # Peito: o banco decide a parte. Supino e flexão levam o tríceps; o crucifixo não.
-    if level == 'alto' and p in (CHEST, HEADS) and (CHEST_MOVE.search(n) or OVERHEAD_PRESS.search(n)) \
+    if level == 'alto' and (p == CHEST or within(p, HEADS)) and (CHEST_MOVE.search(n) or OVERHEAD_PRESS.search(n)) \
             and not CHEST_COMBO.search(n) and not PUSH_UP.search(n):
         return rule({'frontDeltoid'}, {'upperChest'} | (set() if CHEST_FLY.search(n) else {'triceps'}))
     if p == CHEST and CHEST_MOVE.search(n) and not CHEST_COMBO.search(n) and not CHEST_ANGLED.search(n):
@@ -394,20 +419,20 @@ def research_name_rules(e, p, s):
         tri = set() if fly else {'triceps', 'tricepsLongHead'}
         return rule({'chest', 'lowerChest'}, {'upperChest', 'frontDeltoid'} | tri)   # sai o lateral e o posterior
     # Ombro e trapézio.
-    if p == HEADS and (OVERHEAD_PRESS.search(n) or OVERHEAD_PLAIN.search(n)) and not OVERHEAD_COMBO.search(n):
+    if within(p, HEADS) and 'frontDeltoid' in p and (OVERHEAD_PRESS.search(n) or OVERHEAD_PLAIN.search(n)) and not OVERHEAD_COMBO.search(n):
         return rule({'frontDeltoid'}, {'deltoids', 'triceps', 'upperTrapezius'})
-    if p in (HEADS, UPPER_BACK, TRAPS) and Y_RAISE.search(n):
+    if within(p, HEADS, UPPER_BACK, TRAPS) and Y_RAISE.search(n):
         return rule({'lowerTrapezius'}, {'deltoids'})
-    if p == HEADS and LATERAL_RAISE.search(n) and not LATERAL_COMBO.search(n):
+    if within(p, HEADS) and 'deltoids' in p and LATERAL_RAISE.search(n) and not LATERAL_COMBO.search(n):
         return rule({'deltoids'}, {'rearDeltoid', 'upperTrapezius'})
-    if p in (HEADS, UPPER_BACK) and REAR_DELT.search(n) and not REAR_COMBO.search(n):
+    if within(p, HEADS, UPPER_BACK) and REAR_DELT.search(n) and not REAR_COMBO.search(n):
         return rule({'rearDeltoid'}, {'rhomboids', 'trapezius'})
     if p == TRAPS and SHRUG.search(n) and not SHRUG_OTHER.search(n):
         return rule({'upperTrapezius'}, set())
     # Tronco: a prancha lateral com abdução vai para o glúteo médio; sem abdução, e as rotações, oblíquos.
-    if SIDE_PLANK.search(n) and SIDE_PLANK_ABDUCTION.search(n) and p in (ABS, {'gluteusMedius'}):
+    if SIDE_PLANK.search(n) and SIDE_PLANK_ABDUCTION.search(n) and (within(p, TRUNK) or p == {'gluteusMedius'}):
         return rule({'gluteusMedius'}, {'gluteal', 'obliques'})
-    if p == ABS and ((SIDE_PLANK.search(n) and not SIDE_PLANK_COMBO.search(n))
+    if within(p, TRUNK) and ((SIDE_PLANK.search(n) and not SIDE_PLANK_COMBO.search(n))
                      or (ROTATION.search(n) and not ROTATION_COMBO.search(n))):
         return rule({'obliques'}, {'upperAbs'})
     if p == ABS and LEG_RAISE.search(n) and not LEG_RAISE_COMBO.search(n):
@@ -445,18 +470,20 @@ def regions_text(rows):
     return json.dumps(rows, ensure_ascii=False, indent=1) + '\n'
 
 
-# BY_BODYPART de muscles.js (fallback do app), com os mesmos pesos.
+# BY_BODYPART de muscles.js (fallback do app), com os mesmos pesos e os grupos do openGym 1.4.5
+# (V2_SPLIT_GROUPS diz as regiões deles).
 BY_BODYPART = {
     'chest': {'chest': 1},
-    'back': {'upper-back': 0.75, 'lower-back': 0.25},
-    'shoulders': {'deltoids': 1},
+    'back': {'lats': 0.4, 'upper-back': 0.4, 'lower-back': 0.2},
+    'shoulders': {'front-delts': 0.4, 'side-delts': 0.4, 'rear-delts': 0.2},
     'upper arms': {'biceps': 0.5, 'triceps': 0.5},
     'lower arms': {'forearm': 1},
     'waist': {'abs': 0.7, 'obliques': 0.3},
     'upper legs': {'quadriceps': 0.4, 'hamstring': 0.35, 'gluteal': 0.25},
     'lower legs': {'calves': 0.8, 'tibialis': 0.2},
     'neck': {'trapezius': 1},
-    'full body': {'chest': 0.2, 'upper-back': 0.2, 'gluteal': 0.2, 'quadriceps': 0.2, 'hamstring': 0.1, 'abs': 0.1},
+    'full body': {'chest': 0.2, 'lats': 0.1, 'upper-back': 0.1, 'gluteal': 0.2, 'quadriceps': 0.2, 'hamstring': 0.1,
+                  'abs': 0.1},
     'cardio': {},
 }
 
@@ -491,10 +518,15 @@ def read_secondary_additions():
 
 
 # Erros do catálogo que o gerador corrige sem mexer no catalogue/, pelo id: os campos daqui trocam
-# os do exercício antes de tudo. O 0459 flutter kicks tem o alvo "glutes", mas a descrição fala do
-# abdômen baixo e dos flexores do quadril, e as outras versões (1179 e 1244) têm o alvo "abs" (#106).
+# os do exercício antes de tudo. O 0459 flutter kicks, que tinha o alvo "glutes" (#106), o openGym
+# 1.4.5 já corrigiu para "abs". O 1.4.5 deu cabeça ao ombro e trocou alvos, e dois ficaram contra a
+# própria descrição do catálogo: o 1851 incline push press virou "front delts", mas o texto ainda
+# é o banco inclinado com a barra no peito alto (a regra do banco baixo, #106), e o 9509 lever
+# sitting toe raise virou "shins", mas o texto e o machineKind "calf-raise" são a panturrilha
+# sentada, que trabalha o sóleo (#13). Os dois voltam ao alvo de antes.
 CATALOGUE_FIXES = {
-    '0459': {'target': 'abs'},
+    '1851': {'target': 'pectorals'},
+    '9509': {'target': 'calves'},
 }
 
 
@@ -548,9 +580,17 @@ def from_freetext(e, extra):
     return primary, secondary, [t for t in sec_terms if is_subpart(t)]
 
 
+def group_regions(group):
+    """As regiões que um grupo do muscleMap ou do BY_BODYPART acende sem estreitar."""
+    return set(V2_SPLIT_GROUPS.get(group) or V2_DEFAULT.get(group) or G[group])
+
+
 def refine_group(group, text_terms):
-    """Regiões de um grupo do muscleMap, estreitadas pelo texto livre quando ele só nomeia sub-partes."""
-    full = set(V2_DEFAULT.get(group) or G[group])
+    """Regiões de um grupo do muscleMap, estreitadas pelo texto livre quando ele só nomeia sub-partes.
+    Os grupos de V2_SPLIT_GROUPS já dizem a parte e não são estreitados."""
+    full = group_regions(group)
+    if group in V2_SPLIT_GROUPS:
+        return full
     named = [t for t in text_terms if TERM_REGIONS[t] and GROUP_OF[TERM_REGIONS[t][0]] == group]
     if not named or any(not is_subpart(t) for t in named):
         return full
@@ -582,8 +622,8 @@ def from_bodypart(e):
     if not weights:
         return set(), set()
     top = max(weights.values())
-    primary = {r for g, w in weights.items() if w == top for r in G[g]}
-    secondary = {r for g, w in weights.items() if w < top for r in G[g]}
+    primary = {r for g, w in weights.items() if w == top for r in group_regions(g)}
+    secondary = {r for g, w in weights.items() if w < top for r in group_regions(g)} - primary
     return primary, secondary
 
 
