@@ -24,16 +24,20 @@ const REPO = path.dirname(FRONTEND)
 const LIB = 'frontend/src/lib/'
 
 // A seção 8.2 conta 117 arquivos de teste do lib que só usam o motor, e estes módulos precisam
-// estar entre eles.
+// estar entre eles. O exercises.test.js saiu no openGym 1.4.6: ele passou a importar os nomes em
+// português e em sueco de frontend/src/exercise-names, que ficam nos pacotes de idioma, fora do
+// motor. O exercises.js segue no motor e nos outros testes escolhidos.
 const AT_LEAST = 117
 const REQUIRED = ['progression', 'sync-merge', 'onerm', 'finish-workout', 'recovery', 'workout-model', 'log-workout', 'history',
-  'supersetFlow', 'routines', 'units', 'measurements', 'plan-share', 'exercises', 'state-core']
+  'supersetFlow', 'routines', 'units', 'measurements', 'plan-share', 'state-core']
 
 // Os testes escolhidos que falham só por rodarem contra o script, cada um com o motivo. Um teste que
 // falha por outro motivo é uma diferença entre o script e o código, e não entra aqui.
 const EXCLUDED = {
   'frontend/src/lib/state-json.test.js':
     'a checagem do histórico mudado no lugar só existe com import.meta.env.MODE igual a test, e o build deixa o import.meta.env do script vazio',
+  'frontend/src/lib/season-clock.test.js':
+    'o dia de mentira do ?season-date= só existe no servidor de desenvolvimento (import.meta.env.DEV) ou com __SEASON_CLOCK__, e o build do script é o de produção, sem ele (openGym 1.4.6)',
 }
 
 const code = readEngine(REPO)
