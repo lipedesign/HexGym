@@ -1,9 +1,11 @@
 // Task 1 do plano da fase 4 (issue #242): a cópia do WatchCore do openGym 1.4.6 em
 // apple/Packages/WatchCore é o original de frontend/ios/App/WatchCore com só as mudanças que a
-// escolha 1 permite: `public` nas declarações e um bloco de inits públicos no fim de cada fonte,
-// entre as linhas `// HexGym: inits públicos` e `// HexGym: fim`. O Package.swift e o README.md
-// são do HexGym e não entram na conta. O PR de sync com o openGym (seção 8.11) roda este teste e
-// acha aqui o arquivo e a primeira linha que mudou de um lado e não do outro.
+// escolha 1 permite: `public` nas declarações e o init público de cada struct, num bloco no fim do
+// corpo dela, entre as linhas `// HexGym: inits públicos` e `// HexGym: fim` (dentro da struct, e
+// não numa extension no fim do arquivo, porque o Swift recusa um init numa extension com os mesmos
+// parâmetros do memberwise: "invalid redeclaration of synthesized initializer"). O Package.swift e
+// o README.md são do HexGym e não entram na conta. O PR de sync com o openGym (seção 8.11) roda
+// este teste e acha aqui o arquivo e a primeira linha que mudou de um lado e não do outro.
 //
 //   node --test scripts/hexgym/watchcore-copy.test.mjs
 
@@ -29,7 +31,8 @@ const TESTS = 24
 const INITS_START = '// HexGym: inits públicos'
 const INITS_END = '// HexGym: fim'
 
-// O arquivo sem o bloco dos inits públicos (só na cópia) e sem o `public ` de cada linha.
+// O arquivo sem os blocos dos inits públicos (só na cópia; cada um com a linha em branco antes
+// dele) e sem o `public ` de cada linha.
 function normalize(text, { copy }) {
   let lines = text.split('\n')
   if (copy) {
@@ -39,6 +42,7 @@ function normalize(text, { copy }) {
       if (line.trim() === INITS_START) {
         assert.ok(!inside, 'um bloco de inits dentro do outro')
         inside = true
+        if (out.at(-1) === '') out.pop()
         continue
       }
       if (line.trim() === INITS_END) {
@@ -50,8 +54,6 @@ function normalize(text, { copy }) {
     }
     assert.ok(!inside, `"${INITS_START}" sem "${INITS_END}" depois`)
     lines = out
-    // O bloco vai no fim do arquivo, depois de uma linha em branco que não é do original.
-    while (lines.length > 1 && lines.at(-1) === '' && lines.at(-2) === '') lines.pop()
   }
   return lines.map(line => line.replaceAll('public ', ''))
 }
