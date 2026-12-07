@@ -1,6 +1,7 @@
 // Os testes dos documentos preparados (os cinco da Task 6 do plano da fase 3, os dois do Início da
-// Task 7 e o da issue #161): os oito abrem no motor de verdade, com o que cada um promete, e o relógio de cada um vai
-// para hoje na carga (FixtureLoader).
+// Task 7, o da issue #161 e os três da Task 1 do plano da fase 5C): os onze abrem no motor de verdade, com
+// o que cada um promete, e o relógio de cada um vai para hoje na carga (FixtureLoader). As leituras dos
+// programas e do rodízio têm o teste delas no PlansTests do HexEngine, no instante de cada documento.
 // O segundo roda sete dias seguidos, um de cada dia da semana, porque o print pode sair em qualquer um.
 
 import Foundation
@@ -19,11 +20,11 @@ import Testing
     return f.string(from: date)
   }
 
-  @Test func theEightDocumentsOpenInTheEngine() async throws {
+  @Test func theElevenDocumentsOpenInTheEngine() async throws {
     let engine = HexEngine(language: "pt-BR")
     _ = try await engine.load()
     let now = Date.now
-    #expect(FixtureDocuments.names.count == 8)
+    #expect(FixtureDocuments.names.count == 11)
     for name in FixtureDocuments.names {
       let data = try FixtureLoader.document(named: name, now: now)
       let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any], "\(name)")
@@ -69,6 +70,26 @@ import Testing
         #expect(w.entries[0].mode == "time"); #expect(w.entries[0].sets.map(\.side) == ["L", "R", "L", "R"])
         #expect(w.done == 1); #expect(w.next?.entry == 0); #expect(w.next?.set == 1); #expect(w.rest == nil as ActiveWorkout.Rest?)
         #expect(w.entries[1].target == "3 × 8-12 · 60 kg"); #expect(w.id == "w-2026-11-09-lados")
+      case "programa-em-andamento":
+        // O programa andando escreveu a semana dele na semana fixa, e a de antes ficou no saved.
+        #expect(workout == nil); #expect(home.total == 12)
+        let run = try #require(object["programme"] as? [String: Any])
+        #expect(run["id"] as? String == "p-forca-6"); #expect(run["startedOn"] as? String == "2026-10-26")
+        #expect((run["saved"] as? [String: Any])?["week"] != nil)
+      case "rodizio":
+        // A passada do rodízio, com a semana fixa guardada.
+        #expect(workout == nil); #expect(home.total == 12)
+        #expect((object["queue"] as? [String: Any])?["ids"] as? [String] == ["r-push", "r-pull", "r-legs"])
+        #expect((object["rotation"] as? [String: Any])?["sequence"] as? [String] == ["r-push", "r-pull", "r-legs", "rest"])
+        #expect((object["week"] as? [String: Any])?.count == 3)
+      case "veio-do-opengym-1-4-6":
+        // O que o HexGym ainda não mostra chega inteiro ao motor e volta inteiro no documento.
+        #expect(workout == nil); #expect(home.total == 12)
+        let text = try await engine.document()
+        let back = try #require(try JSONSerialization.jsonObject(with: text) as? [String: Any])
+        for key in ["programmes", "programme", "rotation", "queue", "challenges", "modules", "reminder", "coach", "lang", "chaveDoFuturo"] {
+          #expect(object[key] != nil, "\(key)"); #expect(back[key] != nil, "\(key)")
+        }
       default:
         Issue.record("documento sem conferência: \(name)")
       }

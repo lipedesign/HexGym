@@ -28,6 +28,7 @@ import { sameWorkout } from '../../../../frontend/src/lib/workout-date.js'
 import { keyText } from './workouts.js'
 import { setsRepsText, slotText } from './texts.js'
 import { speedUnitOf } from '../../../../frontend/src/lib/speed.js'
+import { PLAN_ACTIONS } from './plans.js'
 
 // Os limites do slot.update. O openGym não tem teto (o salvar da sheet só faz Math.max(1, ...)):
 // estes são escolha recomendada, com a delegação do Lipe de 03/11/2026. Só um valor novo é
@@ -130,9 +131,10 @@ const SETTINGS = {
 const NEVER = new Set(['theme', 'accent', 'lang'])
 
 // Cada ação: o run muda o rascunho s e devolve o result; o prev é o documento de antes, que só se
-// lê (ler o rascunho copia o campo, e o histórico inteiro não precisa ser copiado para nada aqui).
-// O after, quando há, completa o result com o documento já carimbado.
-const ACTIONS = {
+// lê (ler o rascunho copia o campo, e o histórico inteiro não precisa ser copiado para nada aqui), e
+// o now é o instante da ação em ms, que as ações dos programas e do rodízio passam ao openGym
+// (plans.js). O after, quando há, completa o result com o documento já carimbado.
+const OWN_ACTIONS = {
   // A rotina nova como a do openGym (views/Plan.jsx, addRoutine), no fim da lista.
   'routine.create': {
     run(s, a) {
@@ -339,6 +341,12 @@ const ACTIONS = {
   },
 }
 
+// As ações do documento: as daqui e as dos programas e do rodízio (PLAN_ACTIONS do plans.js, Task 1
+// do plano da fase 5C), com o mesmo rascunho e o mesmo carimbo. Um tipo nos dois mapas é erro de quem
+// escreveu, e o motor nem carrega.
+for (const type of Object.keys(PLAN_ACTIONS)) if (Object.hasOwn(OWN_ACTIONS, type)) throw new Error(`HexEngine: a ação ${type} está duas vezes`)
+const ACTIONS = { ...OWN_ACTIONS, ...PLAN_ACTIONS }
+
 // Se o rascunho saiu diferente do documento de antes. O campo que a ação nem leu continua o mesmo
 // objeto (draftOf), e só os lidos são comparados pelo texto.
 function changedFrom(prev, S) {
@@ -360,7 +368,7 @@ export function apply(prev, action, now) {
   const whole = spec.whole?.(prev, action, now)
   if (whole) return whole
   const draft = draftOf(prev)
-  const result = spec.run(draft.S, action, prev) ?? {}
+  const result = spec.run(draft.S, action, prev, now) ?? {}
   const S = draft.done()
   if (!changedFrom(prev, S)) return { doc: prev, changed: false, result }
   // Os carimbos escrevem nesses dois mapas no lugar; um rascunho que não os tocou ainda os divide
@@ -460,7 +468,7 @@ const sameIds = (a, b) => a.length === b.length && a.every((id, i) => id === b[i
 export function starterPlanChanges(S, planId) {
   if (!starterPlanOptions().some(o => o.id === planId)) return null
   const draft = draftOf(S)
-  ACTIONS['plan.starter'].run(draft.S, { type: 'plan.starter', planId }, S)
+  OWN_ACTIONS['plan.starter'].run(draft.S, { type: 'plan.starter', planId }, S)
   const after = week(draft.done()).days
   return week(S).days.filter((d, i) => d.routineIds.length > 0 && !sameIds(d.routineIds, after[i].routineIds)).map(d => d.day)
 }
