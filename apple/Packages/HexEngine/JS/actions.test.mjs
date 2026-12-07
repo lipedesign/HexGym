@@ -196,7 +196,9 @@ test('plan.starter loads a plan on its days, with the names in English', () => {
 test('settings.set changes the five settings within their values, and settings() reads them', () => {
   open()
   for (const [key, value] of [['body', 'female'], ['weekStart', 0], ['restSec', 120], ['effort', 'rpe']]) act({ type: 'settings.set', key, value })
-  assert.deepEqual(JSON.parse(R.settings()), { unit: 'kg', body: 'female', weekStart: 0, restSec: 120, effort: 'rpe' })
+  // O weighIn e o bwDaily entraram com a Task 1 da frente B da fase 5 (weight.test.mjs); o documento do
+  // primeiro uso não pesa antes do treino, como o freshState do openGym.
+  assert.deepEqual(JSON.parse(R.settings()), { unit: 'kg', body: 'female', weekStart: 0, restSec: 120, effort: 'rpe', weighIn: false, bwDaily: 'first' })
   assert.equal(JSON.parse(R.week()).days[0].day, 0)
   assert.equal(act({ type: 'settings.set', key: 'unit', value: 'kg' }).changed, false)
   rejects({ type: 'settings.set', key: 'restSec', value: 901 })

@@ -9,6 +9,7 @@ import { stateJson } from '../../../../frontend/src/lib/state-json.js'
 import * as actions from './actions.js'
 import * as library from './library.js'
 import * as session from './session.js'
+import * as weight from './weight.js'
 import * as workouts from './workouts.js'
 import { decodeValue, encodeValue } from './values.js'
 
@@ -170,6 +171,26 @@ export function history(queryJson) {
 
 export function workoutDetail(key) {
   return JSON.stringify(workouts.workoutDetail(opened(), key))
+}
+
+// O peso do corpo (weight.js), sem mudar nada: o resumo do Progresso e do Início, com o intervalo em
+// dias (0 para tudo) e o instante em ms; o começo da folha de pesar num dia; se o "Começar treino"
+// abre a folha; e se um peso digitado está longe da última pesagem. As pesagens, a meta e o ritmo
+// mudam pelas ações do apply (actions.js).
+export function bodyweight(range, now) {
+  return JSON.stringify(weight.bodyweight(opened(), { range, now }))
+}
+
+export function weighInForm(d, now) {
+  return JSON.stringify(weight.weighInForm(opened(), { d, now }))
+}
+
+export function weighInBeforeWorkout() {
+  return JSON.stringify(weight.weighInBeforeWorkout(opened()))
+}
+
+export function weighInCheck(w) {
+  return JSON.stringify(weight.weighInCheck(opened(), { w }))
 }
 
 // O nome de uma função é "<caminho do módulo>#<export>", como "frontend/src/lib/onerm.js#estimate1RM".
