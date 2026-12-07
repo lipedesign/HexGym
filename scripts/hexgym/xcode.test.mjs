@@ -2,7 +2,8 @@
 // argumentos o swift test leva com ele. Nenhum deles olha o disco nem chama o xcode-select de
 // verdade: o exists e o selected vêm de cada teste. Os sete primeiros são os da issue #19; depois
 // vêm o do xcode-select que aponta para o beta e os quatro do swiftTestFlags. O do pickSimulator, da
-// issue #22, vem no fim, com um JSON no formato do xcrun simctl list devices available --json.
+// issue #22, vem no fim, com um JSON no formato do xcrun simctl list devices available --json, e
+// depois dele os três do simulador pedido no HEXGYM_SIMULATOR, da issue #168.
 //
 //   node --test scripts/hexgym/xcode.test.mjs
 
@@ -59,4 +60,47 @@ test('pickSimulator picks the first iPhone of the newest iOS that is 26 or later
   assert.equal(pickSimulator(json), 'C7976575-8AEE-427B-AB22-EB5C92AE5817')
   const none = JSON.stringify({ devices: { [runtime('18-6')]: [device('B8C9992E-9C57-458D-A14C-11DAB1126D70', 'iPhone 16')], [runtime('27-0')]: [IPAD] } })
   assert.throws(() => pickSimulator(none), { name: 'Error', message: /nenhum simulador de iPhone com iOS 26 ou mais novo/ })
+})
+
+// O simulador pedido no HEXGYM_SIMULATOR (issue #168), que o check.mjs passa como terceiro argumento.
+// Um iPhone criado com outro nome, como o HexGym-141 de uma sessão, é iPhone pelo
+// deviceTypeIdentifier, e volta mesmo no iOS 26.4, que não é o mais novo da lista.
+const named = (udid, name, type, extra = {}) =>
+  ({ udid, name, isAvailable: true, state: 'Shutdown', deviceTypeIdentifier: `com.apple.CoreSimulator.SimDeviceType.${type}`, ...extra })
+const OWN = named('E58B8EC6-613D-433B-895E-958478630AE5', 'HexGym-141', 'iPhone-17-Pro')
+const OFF = named('5D1E2F3A-4B5C-4D6E-8F70-1A2B3C4D5E6F', 'iPhone 17', 'iPhone-17', { isAvailable: false })
+const OLD = named('B8C9992E-9C57-458D-A14C-11DAB1126D70', 'iPhone 16', 'iPhone-16')
+const NEWEST = 'C7976575-8AEE-427B-AB22-EB5C92AE5817'
+const LIST = JSON.stringify({ devices: {
+  [runtime('18-6')]: [OLD],
+  [runtime('26-4')]: [OWN, OFF],
+  [runtime('27-0')]: [IPAD, device(NEWEST, 'iPhone 17 Pro')],
+} })
+
+test('pickSimulator returns the requested iPhone, by its device type and not its name', () => {
+  assert.equal(pickSimulator(LIST, 'iPhone', OWN.udid), OWN.udid)
+  assert.equal(pickSimulator(LIST, 'iPhone', `  ${OWN.udid}\n`), OWN.udid)
+})
+
+test('pickSimulator stops on a requested udid that does not fit, with the udid and how to list the simulators', () => {
+  const cases = [
+    ['3F0A9B1C-0000-4000-8000-000000000000', /não existe ou não está disponível/],
+    [OFF.udid, /não está disponível/],
+    [IPAD.udid, /não é iPhone/],
+    [OLD.udid, /está no iOS 18\.6, abaixo do 26/],
+  ]
+  for (const [udid, why] of cases) {
+    assert.throws(() => pickSimulator(LIST, 'iPhone', udid), err => {
+      assert.equal(err.name, 'Error')
+      assert.ok(err.message.includes(udid), err.message)
+      assert.match(err.message, why)
+      assert.ok(err.message.includes('xcrun simctl list devices available'), err.message)
+      return true
+    })
+  }
+})
+
+test('pickSimulator without a requested udid, or with an empty one, picks as before', () => {
+  for (const requested of [undefined, '', '   ']) assert.equal(pickSimulator(LIST, 'iPhone', requested), NEWEST)
+  assert.equal(pickSimulator(LIST), NEWEST)
 })
