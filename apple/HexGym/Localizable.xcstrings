@@ -3396,6 +3396,17 @@
         }
       }
     },
+    "W%lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A%lld"
+          }
+        }
+      }
+    },
     "Warm-up %lld" : {
       "extractionState" : "manual",
       "localizations" : {

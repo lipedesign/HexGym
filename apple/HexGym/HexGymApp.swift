@@ -16,8 +16,9 @@ import WidgetKit
 
 @main
 struct HexGymApp: App {
-  // O aviso do fim do descanso de verdade, sobre o UNUserNotificationCenter (Task 9 do plano da fase 3).
-  @State private var model = AppModel.live(alerts: SystemRestAlerts())
+  // O aviso do fim do descanso de verdade, sobre o UNUserNotificationCenter (Task 9 do plano da fase 3), e
+  // a Live Activity de verdade, sobre o ActivityKit (Task 13).
+  @State private var model = AppModel.live(alerts: SystemRestAlerts(), activity: WorkoutActivityController.live())
   @State private var theme = ThemeModel(store: .appGroupStore())
   @Environment(\.scenePhase) private var scenePhase
 
@@ -30,6 +31,8 @@ struct HexGymApp: App {
         await model.start()
         await model.session.refresh()
       }
+      // O tema da Live Activity é o do começo dela: trocado o tema, o refresh pede uma nova, no tema novo.
+      .onChange(of: theme.theme) { Task { await model.session.refresh() } }
     }
     .onChange(of: scenePhase) { _, phase in
       if phase == .background { flushInBackground() }

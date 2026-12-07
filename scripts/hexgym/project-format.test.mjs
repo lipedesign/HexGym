@@ -39,10 +39,11 @@ test('every target has the app group', () => {
 // plano da fase 2 (issue #95): o HexBody entra do mesmo jeito, só no alvo HexGym, porque só o
 // iPhone mostra o corpo nesta fase; os widgets e o Watch não o têm. Task 5 do plano da fase 5A (issue
 // #199): o HexSync entra do mesmo jeito, só no alvo HexGym, porque só o iPhone fala com o servidor
-// openGym; o Watch não recebe o token.
+// openGym; o Watch não recebe o token. Task 13 do plano da fase 3 (issue #142): o HexLive entra no app,
+// que começa e atualiza a Live Activity, e nos widgets do iPhone, que a desenham; o Watch não o tem.
 const TARGETS = ['HexGym', 'HexGymWidgets', 'HexGymWatch', 'HexGymWatchWidgets']
-const PACKAGES = { HexDesign: TARGETS, HexBody: ['HexGym'], HexSync: ['HexGym'] }
-test('the HexDesign package is linked to the four app targets, and HexBody and HexSync to the app only', () => {
+const PACKAGES = { HexDesign: TARGETS, HexBody: ['HexGym'], HexSync: ['HexGym'], HexLive: ['HexGym', 'HexGymWidgets'] }
+test('the HexDesign package is linked to the four app targets, HexBody and HexSync to the app only, and HexLive to the app and its widgets', () => {
   for (const [name, linked] of Object.entries(PACKAGES)) {
     assert.match(pbx, new RegExp(`relativePath = Packages/${name};`))
     const products = [...pbx.matchAll(new RegExp(`/\\* ${name} \\*/ = \\{\\s*isa = XCSwiftPackageProductDependency;\\s*productName = ${name};`, 'g'))]
@@ -53,6 +54,17 @@ test('the HexDesign package is linked to the four app targets, and HexBody and H
       const count = linked.includes(target) ? 1 : 0
       assert.equal([...block[1].matchAll(new RegExp(`/\\* ${name} \\*/`, 'g'))].length, count, `o ${name} no alvo ${target}`)
     }
+  }
+})
+// Task 13 do plano da fase 3 (issue #142): o app declara que tem Live Activities, sem o que o
+// Activity.request do ActivityKit recusa. Só o Info.plist do app: a extensão dos widgets desenha, e não
+// pede.
+test('the app supports Live Activities', () => {
+  const info = fs.readFileSync(path.join(APPLE, 'Config', 'HexGym-Info.plist'), 'utf8')
+  assert.match(info, /<key>NSSupportsLiveActivities<\/key>\s*<true\/>/)
+  for (const name of ['HexGymWidgets', 'HexGymWatchWidgets']) {
+    const other = fs.readFileSync(path.join(APPLE, 'Config', `${name}-Info.plist`), 'utf8')
+    assert.doesNotMatch(other, /NSSupportsLiveActivities/, `o ${name}-Info.plist`)
   }
 })
 // Task 6 do plano da fase 3 (issue #135): os documentos preparados do -HexGymFixture só existem no build

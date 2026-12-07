@@ -6,6 +6,7 @@
 import Foundation
 import HexDesign
 import HexEngine
+import HexLive
 import HexStore
 import Testing
 @testable import HexGym
@@ -47,7 +48,11 @@ import Testing
     let workout = try #require(session.workout)
     #expect(workout.id == "w-hoje"); #expect(workout.name == "Push"); #expect(workout.done == 0); #expect(workout.total == 13)
     let live = try #require(try await model.engine.liveActivity())
-    #expect(activity.calls == [.start(live, workoutID: "w-hoje", start: try #require(workout.start))])
+    // O refresh sem treino encerrou a Live Activity que tenha ficado (Task 13); o start pede a deste treino,
+    // com o conteúdo montado do modelo do motor.
+    let content = SessionEffects(alerts: alerts, activity: activity).liveContent(live, workout: workout)
+    #expect(activity.calls == [.end, .start(content, workoutID: "w-hoje", start: try #require(workout.start))])
+    #expect(content.cur?.exId == live.cur?.exId); #expect(content.total == live.total)
     #expect(alerts.calls == [.cancel])
     // O começo do treino pede a permissão de avisar o fim do descanso (Task 9, escolha 6), sem segurar a ação.
     await session.permission?.value
@@ -74,8 +79,13 @@ import Testing
     // A Live Activity recebe o modelo lido depois da ação, inteiro: a série seguinte, com o descanso
     // dela, e o descanso que começou. O motor dá o mesmo modelo lido no ms da ação ou depois (rodada 2).
     let live = try #require(try await model.engine.liveActivity())
-    #expect(activity.calls.count == 2); #expect(activity.calls.last == .update(live))
+    #expect(activity.calls.count == 2); #expect(activity.calls.last == .update(effects.liveContent(live, workout: session.workout)))
     #expect(live.done == 1); #expect(live.restEndsAt == rest.endsAt); #expect(live.cur?.restAfter == 90)
+    // O conteúdo da Live Activity leva o aviso do descanso que conta, o mesmo que foi agendado (Task 13).
+    if case .update(let content) = activity.calls.last {
+      #expect(content.alertBody == body); #expect(content.alertTitle == effects.alertTitle(kind: "rest"))
+      #expect(content.restEndsAt == rest.endsAt); #expect(content.done == 1)
+    }
   }
 
   @Test func skipRestCancelsTheAlert() async throws {
@@ -100,7 +110,10 @@ import Testing
     let summary = try #require(session.lastFinish)
     #expect(summary.id == "w-2026-11-09-push"); #expect(summary.sets.done == 5)
     #expect(summary.prs.map(\.id).contains("0025"))           // o supino de 70 kg passa dos 67,5 kg
-    #expect(outcome.effects.last == .activityEnd); #expect(activity.calls == [.end]); #expect(alerts.calls == [.cancel])
+    // O refresh com o treino pediu a Live Activity dele (Task 13), e o finish a encerrou.
+    #expect(outcome.effects.last == .activityEnd); #expect(alerts.calls == [.cancel])
+    #expect(activity.calls.count == 2); #expect(activity.calls.last == .end)
+    if case .start(_, let id, _) = activity.calls.first { #expect(id == "w-2026-11-09-push") } else { Issue.record("o refresh não pediu a Live Activity") }
     #expect(try await model.engine.home().last?.id == "w-2026-11-09-push")
   }
 
@@ -167,10 +180,10 @@ import Testing
 
 // A Live Activity falsa: guarda as chamadas, na ordem, no ator principal dos testes.
 @MainActor final class RecordedActivity: WorkoutActivityControlling {
-  enum Call: Equatable { case start(LiveActivityModel, workoutID: String, start: Date), update(LiveActivityModel), end }
+  enum Call: Equatable { case start(WorkoutActivityContent, workoutID: String, start: Date), update(WorkoutActivityContent), end }
   private(set) var calls: [Call] = []
 
-  @MainActor func start(_ model: LiveActivityModel, workoutID: String, start: Date) async { calls.append(.start(model, workoutID: workoutID, start: start)) }
-  @MainActor func update(_ model: LiveActivityModel) async { calls.append(.update(model)) }
+  @MainActor func start(_ content: WorkoutActivityContent, workoutID: String, start: Date) async { calls.append(.start(content, workoutID: workoutID, start: start)) }
+  @MainActor func update(_ content: WorkoutActivityContent) async { calls.append(.update(content)) }
   @MainActor func end() async { calls.append(.end) }
 }

@@ -46,12 +46,13 @@ import os
   }
 
   // Lê o treino e acerta o aviso do descanso: agenda o resto do descanso que ainda conta e, se ele
-  // já acabou ou não há descanso, cancela o aviso que tenha ficado agendado. Antes de o documento
-  // abrir, não faz nada.
+  // já acabou ou não há descanso, cancela o aviso que tenha ficado agendado. A Live Activity acerta o
+  // passo junto (Task 13): a do treino, com o conteúdo de agora, ou nenhuma sem treino. Antes de o
+  // documento abrir, não faz nada.
   func refresh() async {
     guard let model, case .ready = model.state else { return }
     await reload()
-    await effects.resume(workout, now: .now)
+    await effects.resume(workout, now: .now, live: liveModel)
   }
 
   // Aplica a ação no motor (pelo AppModel, que grava), lê o treino de novo, guarda o resumo do
