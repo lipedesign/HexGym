@@ -31,6 +31,17 @@ const SESSIONS = [
 ]
 const instant = ([year, month, day, hour, minute]) => new Date(year, month - 1, day, hour, minute).getTime()
 
+// Um export.xml do Apple Health com três pesagens, como a #27 mostrou: o startDate com o fuso no
+// texto, que o new Date do JavaScriptCore não lê.
+export const HEALTH_XML = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<HealthData locale="pt_BR">',
+  ' <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Balança" unit="kg" creationDate="2024-01-15 07:31:00 +0100" startDate="2024-01-15 07:30:00 +0100" endDate="2024-01-15 07:30:00 +0100" value="80.4"/>',
+  ' <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Balança" unit="kg" creationDate="2024-01-16 22:31:00 -0300" startDate="2024-01-16 22:30:00 -0300" endDate="2024-01-16 22:30:00 -0300" value="80.1"/>',
+  ' <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Balança" unit="kg" creationDate="2024-01-17 06:11:00 +1300" startDate="2024-01-17 06:10:00 +1300" endDate="2024-01-17 06:10:00 +1300" value="79.8"/>',
+  '</HealthData>',
+].join('\n')
+
 // A rotina das cinco sessões, com dois exercícios do catálogo, o supino reto e o agachamento. Duas
 // séries em cada bastam para os casos, e cada série a mais pesa nos arquivos gravados, que vão
 // inteiros no diff do PR.
@@ -48,8 +59,8 @@ const PPL = [
 ]
 
 export async function buildCases(load) {
-  const [stateCore, format, sessionMerge, finish, history, syncMerge, onerm, controller, weighIns] = await Promise.all(
-    ['state-core', 'format', 'session-merge', 'finish-workout', 'history', 'sync-merge', 'onerm', 'session-controller', 'weigh-ins'].map(m => load(`${LIB}${m}.js`)))
+  const [stateCore, format, sessionMerge, finish, history, syncMerge, onerm, controller, weighIns, measurements] = await Promise.all(
+    ['state-core', 'format', 'session-merge', 'finish-workout', 'history', 'sync-merge', 'onerm', 'session-controller', 'weigh-ins', 'measurements'].map(m => load(`${LIB}${m}.js`)))
   const { freshState, clone } = stateCore
   const { isoOf } = format
   const S = { ...freshState('en'), routines: [ROUTINE] }
@@ -182,6 +193,42 @@ export async function buildCases(load) {
   for (const ws of [0, 1]) add(`sequência dos cinco treinos no dia seguinte ao último, começando ${ws ? 'na segunda' : 'no domingo'}`, 'streak.js', 'streakInfo', [{ weekStart: ws, workouts: days }, dayAfter])
   const ticked = done.map(({ start, end, entries }) => ({ start, end, entries: entries.map(e => ({ id: e.id, sets: e.sets.map(({ done, at, w, r }) => ({ done, at, w, r })) })) }))
   add('tempo por exercício dos cinco treinos', 'exercise-time.js', 'exerciseTimeRows', [ticked, 0])
+
+  // As medidas de 30 dias (Task 2 do plano da frente B da fase 5, Foco da revisão 2): a série da
+  // cintura, contada às 23:50 da segunda depois da volta do horário de verão em Zurique, com as medições
+  // no meio-dia local de cada dia. O primeiro dia fica um dia antes do corte de 30 dias, o segundo é o
+  // da ida do horário de verão em Auckland, e os outros, os dias da volta em Zurique. O perfil em kg
+  // com as medidas em in converte cada valor guardado em cm.
+  const measured = [[2026, 9, 26, 80.5], [2026, 9, 27, 80.2], [2026, 10, 25, 79.4], [2026, 10, 26, 79.1]]
+    .map(([y, m, d, waist]) => measurements.normalizeMeasurementEntry({ d: isoOf(new Date(y, m - 1, d, 12)), t: instant([y, m, d, 8, 0]), waist }))
+  add('série de 30 dias da cintura em volta das trocas de horário, em in', 'measurements.js', 'measurementSeries',
+    [{ unit: 'kg', measureUnit: 'in', measurements: measured, customMeasurements: [] }, 'waist', 30, instant([2026, 10, 26, 23, 50])])
+
+  // O plano compartilhado (plan-share.js) com dois exercícios personalizados com link (issue #26).
+  // Quem prova o link é o caso do buildPlanBundle: ele passa cada link pelo cleanUrl do media-refs.js,
+  // que usa o URL, e sem o URL no motor o link se perdia no JavaScriptCore. Um link vem sem esquema;
+  // o outro, com um nome de domínio com acento, que vira xn--, e um espaço na busca. O dia do
+  // exported é o de quem grava. O parsePlan não chama o cleanUrl (o link só é limpo de novo no
+  // mergePlan): o caso dele confere que o arquivo de outra pessoa é lido igual, com os links como vieram.
+  const shared = {
+    unit: 'kg', week: { 1: ['rotina-link'] },
+    customEx: [
+      { id: 'custom-remada', n: 'Remada do HexGym', bp: 'back', custom: true, url: 'youtube.com/watch?v=hex123', eq: 'cable', primaries: ['lats'] },
+      { id: 'custom-prancha', n: 'Prancha da Müller', bp: 'waist', custom: true, url: 'https://Müller.de/prancha?x=1 2#topo' },
+    ],
+    routines: [{ id: 'rotina-link', name: 'Costas e core', ex: [{ id: 'custom-remada', sets: 3, reps: 10, weight: 40 }, { id: 'custom-prancha', sets: 2, mode: 'time' }] }],
+  }
+  add('plan-share: o plano de dois exercícios personalizados com link', 'plan-share.js', 'buildPlanBundle', [shared, 'Plano com link'], ['returned.exported'])
+  add('plan-share: o arquivo de plano de outra pessoa com os links como ela digitou', 'plan-share.js', 'parsePlan',
+    [{ opengym_plan: 1, name: 'Plano com link', unit: 'kg', week: shared.week, routines: shared.routines, customEx: shared.customEx }])
+
+  // A importação do Apple Health (Task 5 do plano da frente B, issue #27, Foco da revisão 2): três
+  // pesagens com o fuso no texto, +0100, -0300 e +1300, cada uma num dia em que o instante UTC cai
+  // noutro dia. O parseWhen lê o dia e a hora do texto, sem o Date. O t de cada pesagem fica fora: o
+  // Node lê o instante do texto, e o JavaScriptCore não lê esse formato, então o finishBodyweight
+  // grava a meia-noite UTC do dia.
+  add('importação do Apple Health com três fusos no texto', 'import-csv.js', 'parseBodyweight', [HEALTH_XML, { unit: 'kg' }],
+    [0, 1, 2].map(i => `returned.bodyweight.${i}.t`))
 
   return cases
 }

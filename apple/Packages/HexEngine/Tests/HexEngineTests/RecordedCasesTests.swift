@@ -65,9 +65,15 @@ private func argumentTexts(_ file: Data) throws -> [String] {
   return try #require(texts)
 }
 
-// A resposta sem um caminho de ignore, como "returned.id". Um caminho que não está lá não muda nada.
+// A resposta sem um caminho de ignore, como "returned.id" ou "returned.bodyweight.0.t" (um número
+// entra numa lista). Um caminho que não está lá não muda nada.
 private func removing(_ path: ArraySlice<String>, from value: Any) -> Any {
-  guard let key = path.first, var object = value as? [String: Any], let inner = object[key] else { return value }
+  guard let key = path.first else { return value }
+  if var list = value as? [Any], let i = Int(key), list.indices.contains(i), path.count > 1 {
+    list[i] = removing(path.dropFirst(), from: list[i])
+    return list
+  }
+  guard var object = value as? [String: Any], let inner = object[key] else { return value }
   if path.count == 1 { object.removeValue(forKey: key) } else { object[key] = removing(path.dropFirst(), from: inner) }
   return object
 }

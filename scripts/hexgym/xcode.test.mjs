@@ -3,7 +3,8 @@
 // verdade: o exists e o selected vêm de cada teste. Os sete primeiros são os da issue #19; depois
 // vêm o do xcode-select que aponta para o beta e os quatro do swiftTestFlags. O do pickSimulator, da
 // issue #22, vem no fim, com um JSON no formato do xcrun simctl list devices available --json, e
-// depois dele os três do simulador pedido no HEXGYM_SIMULATOR, da issue #168.
+// depois dele os três do simulador pedido no HEXGYM_SIMULATOR, da issue #168. Os dois do simulador do
+// Watch, da issue #245, vêm por último.
 //
 //   node --test scripts/hexgym/xcode.test.mjs
 
@@ -103,4 +104,48 @@ test('pickSimulator stops on a requested udid that does not fit, with the udid a
 test('pickSimulator without a requested udid, or with an empty one, picks as before', () => {
   for (const requested of [undefined, '', '   ']) assert.equal(pickSimulator(LIST, 'iPhone', requested), NEWEST)
   assert.equal(pickSimulator(LIST), NEWEST)
+})
+
+// O simulador do Watch (Task 4 do plano da fase 4, issue #245), com a family Apple Watch: os runtimes
+// do watchOS, o Apple Watch de maior tela no watchOS mais novo que for 26 ou acima, e o udid pedido no
+// HEXGYM_WATCH_SIMULATOR conferido como o do iPhone.
+const watchRuntime = version => `com.apple.CoreSimulator.SimRuntime.watchOS-${version}`
+const S11_42 = named('6A1B2C3D-0001-4000-8000-00000000A042', 'Apple Watch Series 11 (42mm)', 'Apple-Watch-Series-11-42mm')
+const ULTRA = named('6A1B2C3D-0002-4000-8000-00000000A049', 'Apple Watch Ultra 3 (49mm)', 'Apple-Watch-Ultra-3-49mm')
+const S11_46 = named('6A1B2C3D-0003-4000-8000-00000000A046', 'Apple Watch Series 11 (46mm)', 'Apple-Watch-Series-11-46mm')
+const WATCH_OLD = named('6A1B2C3D-0004-4000-8000-00000000B011', 'Apple Watch Series 10 (46mm)', 'Apple-Watch-Series-10-46mm')
+const WATCH_OWN = named('6A1B2C3D-0005-4000-8000-00000000C245', 'HexGym-245-Watch', 'Apple-Watch-Series-11-46mm')
+const WATCHES = JSON.stringify({ devices: {
+  [runtime('27-0')]: [device(NEWEST, 'iPhone 17 Pro')],
+  [watchRuntime('11-5')]: [WATCH_OLD, named('6A1B2C3D-0006-4000-8000-00000000B049', 'Apple Watch Ultra 2 (49mm)', 'Apple-Watch-Ultra-2-49mm')],
+  [watchRuntime('26-0')]: [ULTRA],
+  [watchRuntime('26-1')]: [S11_42, S11_46, WATCH_OWN],
+} })
+
+test('pickSimulator picks the Apple Watch with the largest screen on the newest watchOS that is 26 or later, never watchOS 11', () => {
+  assert.equal(pickSimulator(WATCHES, 'Apple Watch'), S11_46.udid)
+  const old = JSON.stringify({ devices: { [watchRuntime('11-5')]: [WATCH_OLD], [runtime('27-0')]: [device(NEWEST, 'iPhone 17 Pro')] } })
+  assert.throws(() => pickSimulator(old, 'Apple Watch'), { name: 'Error', message: /nenhum simulador de Apple Watch com watchOS 26 ou mais novo/ })
+  // O iPhone continua no iOS: um Watch nunca é escolhido para os testes do app.
+  assert.equal(pickSimulator(WATCHES, 'iPhone'), NEWEST)
+})
+
+test('pickSimulator returns the Apple Watch in HEXGYM_WATCH_SIMULATOR, and refuses an iPhone, an unknown udid or a watchOS 11 Watch', () => {
+  assert.equal(pickSimulator(WATCHES, 'Apple Watch', WATCH_OWN.udid), WATCH_OWN.udid)
+  assert.equal(pickSimulator(WATCHES, 'Apple Watch', ` ${ULTRA.udid}\n`), ULTRA.udid)
+  const cases = [
+    [NEWEST, /não é Apple Watch/],
+    ['3F0A9B1C-0000-4000-8000-000000000000', /não existe ou não está disponível/],
+    [WATCH_OLD.udid, /está no watchOS 11\.5, abaixo do 26/],
+  ]
+  for (const [udid, why] of cases) {
+    assert.throws(() => pickSimulator(WATCHES, 'Apple Watch', udid), err => {
+      assert.equal(err.name, 'Error')
+      assert.ok(err.message.includes(udid), err.message)
+      assert.match(err.message, why)
+      assert.ok(err.message.includes('HEXGYM_WATCH_SIMULATOR'), err.message)
+      assert.ok(err.message.includes('xcrun simctl list devices available'), err.message)
+      return true
+    })
+  }
 })
