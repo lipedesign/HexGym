@@ -19,6 +19,10 @@ import { decodeValue, encodeValue } from './values.js'
 // pacotes de Resources/langs. Não muda o documento.
 export { setLanguage } from './language.js'
 
+// A resposta de um fetch do motor, que o Swift entrega pelo id do pedido (host-web.js, issue #26).
+// Fora do JavaScriptCore, sem a ponte, não há pedido esperando, e ela não faz nada.
+export { settleFetch as __settleFetch } from './host-web.js'
+
 // O documento aberto; null antes do primeiro.
 let current = null
 

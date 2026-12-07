@@ -181,5 +181,23 @@ export async function buildCases(load) {
   add('série de 30 dias da cintura em volta das trocas de horário, em in', 'measurements.js', 'measurementSeries',
     [{ unit: 'kg', measureUnit: 'in', measurements: measured, customMeasurements: [] }, 'waist', 30, instant([2026, 10, 26, 23, 50])])
 
+  // O plano compartilhado (plan-share.js) com dois exercícios personalizados com link (issue #26).
+  // Quem prova o link é o caso do buildPlanBundle: ele passa cada link pelo cleanUrl do media-refs.js,
+  // que usa o URL, e sem o URL no motor o link se perdia no JavaScriptCore. Um link vem sem esquema;
+  // o outro, com um nome de domínio com acento, que vira xn--, e um espaço na busca. O dia do
+  // exported é o de quem grava. O parsePlan não chama o cleanUrl (o link só é limpo de novo no
+  // mergePlan): o caso dele confere que o arquivo de outra pessoa é lido igual, com os links como vieram.
+  const shared = {
+    unit: 'kg', week: { 1: ['rotina-link'] },
+    customEx: [
+      { id: 'custom-remada', n: 'Remada do HexGym', bp: 'back', custom: true, url: 'youtube.com/watch?v=hex123', eq: 'cable', primaries: ['lats'] },
+      { id: 'custom-prancha', n: 'Prancha da Müller', bp: 'waist', custom: true, url: 'https://Müller.de/prancha?x=1 2#topo' },
+    ],
+    routines: [{ id: 'rotina-link', name: 'Costas e core', ex: [{ id: 'custom-remada', sets: 3, reps: 10, weight: 40 }, { id: 'custom-prancha', sets: 2, mode: 'time' }] }],
+  }
+  add('plan-share: o plano de dois exercícios personalizados com link', 'plan-share.js', 'buildPlanBundle', [shared, 'Plano com link'], ['returned.exported'])
+  add('plan-share: o arquivo de plano de outra pessoa com os links como ela digitou', 'plan-share.js', 'parsePlan',
+    [{ opengym_plan: 1, name: 'Plano com link', unit: 'kg', week: shared.week, routines: shared.routines, customEx: shared.customEx }])
+
   return cases
 }
