@@ -8,6 +8,7 @@ import { freshState, stateFromSaved } from '../../../../frontend/src/lib/state-c
 import { stateJson } from '../../../../frontend/src/lib/state-json.js'
 import * as actions from './actions.js'
 import * as library from './library.js'
+import * as measure from './measure.js'
 import * as plans from './plans.js'
 import * as session from './session.js'
 import * as weight from './weight.js'
@@ -211,6 +212,18 @@ export function weighInBeforeWorkout() {
 
 export function weighInCheck(w) {
   return JSON.stringify(weight.weighInCheck(opened(), { w }))
+}
+
+// As medidas do corpo (measure.js), sem mudar nada: a tela de medidas, com a medida escolhida (a
+// chave, ou null para a do openGym), o intervalo em dias (0 para tudo) e o instante em ms; e a folha
+// de editar a medição de um dia (ou null). As medições, os campos e o measureUnit mudam pelas ações
+// do apply (actions.js).
+export function measurements(key, range, now) {
+  return JSON.stringify(measure.measurements(opened(), { key, range, now }))
+}
+
+export function measurementEntry(d) {
+  return JSON.stringify(measure.measurementEntry(opened(), d))
 }
 
 // O nome de uma função é "<caminho do módulo>#<export>", como "frontend/src/lib/onerm.js#estimate1RM".

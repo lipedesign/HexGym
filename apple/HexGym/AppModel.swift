@@ -181,6 +181,8 @@ import os
     case .setRoutineGlyph, .addExercises, .removeSlot, .moveSlot, .replaceSlot, .superset, .unsuperset, .updateSlot,
          .setWeekDay, .setSetting, .toggleFavourite, .deleteWorkout,
          .addWeighIn, .editWeighIn, .removeWeighIn, .restoreWeighIn, .setWeightGoal, .setRateGoal, .setWorkoutBw,
+         .saveMeasurement, .deleteMeasurement, .setMeasurementField, .addCustomMeasurement, .renameCustomMeasurement,
+         .setCustomMeasurementUnit, .deleteCustomMeasurement,
          .programmeNew, .programmeRename, .programmeWeeks, .programmeUseCurrentPlan, .programmeWeek, .programmeCopyWeek,
          .programmeDelete, .programmeStart, .programmePause, .programmeResume, .programmeEnd, .programmeRepeat,
          .scheduleMode, .rotationSave, .rotationStart, .rotationStop, .rotationRestart:
