@@ -163,7 +163,8 @@ function weighInUndo(a) {
   return u
 }
 // Uma meta de ritmo como o RateGoalSheet (components/WeightRate.jsx, linhas 48 a 51) grava, com o lo
-// em 0 na de manter. Aceita o que o rateCorridor aceita, sem exigir lo <= hi, como lá.
+// em 0 na de manter. Não exige lo <= hi, como lá. De propósito, recusa o que o rateCorridor ainda
+// aceitaria e o RateGoalSheet nunca manda: um lo ou hi negativo e uma meta sem by.
 function rateGoal(a) {
   const g = a.rateGoal
   if (g === null) return null

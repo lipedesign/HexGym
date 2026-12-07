@@ -193,7 +193,7 @@ test('plan.starter loads a plan on its days, with the names in English', () => {
   rejects({ type: 'plan.starter', planId: 'nao-existe' })
 })
 
-test('settings.set changes the five settings within their values, and settings() reads them', () => {
+test('settings.set changes the seven settings within their values, and settings() reads them', () => {
   open()
   for (const [key, value] of [['body', 'female'], ['weekStart', 0], ['restSec', 120], ['effort', 'rpe']]) act({ type: 'settings.set', key, value })
   // O weighIn e o bwDaily entraram com a Task 1 da frente B da fase 5 (weight.test.mjs); o documento do

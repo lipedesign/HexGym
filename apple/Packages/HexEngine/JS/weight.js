@@ -145,10 +145,13 @@ export const weighInBeforeWorkout = S => S?.weighIn !== false && isOn(S, 'body')
 export function weighInCheck(S, { w } = {}) {
   const last = lastOf(daysOf(S))
   const lastW = last ? Number(last.w) : null
-  const off = lastW != null && weighInOff(w, lastW)
+  // Arredondado a 0,1 antes de comparar, como o BwSheet (sheets.jsx, linha 420): o que se compara é o
+  // que o weighIn.add grava.
+  const n = Math.round(Number(w) * 10) / 10
+  const off = lastW != null && weighInOff(n, lastW)
   const unit = unitOf(S)
   const kg = x => fmtNum(x) + ' ' + unit
-  return { off, last: lastW, text: off ? t('{0} is more than 15% off your last weigh-in, {1}.', kg(Number(w)), kg(lastW)) : null }
+  return { off, last: lastW, text: off ? t('{0} is more than 15% off your last weigh-in, {1}.', kg(n), kg(lastW)) : null }
 }
 
 // A hora de uma pesagem editada sem hora, como o salvar do BwSheet (sheets.jsx, linha 425): agora

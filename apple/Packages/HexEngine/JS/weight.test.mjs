@@ -14,7 +14,7 @@ import zlib from 'node:zlib'
 import * as R from './runtime.js'
 import { t } from '../../../../frontend/src/lib/i18n-core.js'
 import { fmtNum, isoOf } from '../../../../frontend/src/lib/format.js'
-import { addWeighIn, defaultTimeFor, readingAt, settleDay } from '../../../../frontend/src/lib/weigh-ins.js'
+import { addWeighIn, defaultTimeFor, mergeDay, readingAt, settleDay } from '../../../../frontend/src/lib/weigh-ins.js'
 import { weighInAt } from '../../../../frontend/src/lib/bodyweight.js'
 import { convertStateUnit } from '../../../../frontend/src/lib/units.js'
 
@@ -194,6 +194,7 @@ test('weighIn.restore puts the same weigh-in back, and settleDay keeps it, in bo
   twoDays()
   const before = { r2: dayIn(A).ins.find(r => r.id === 'r2'), B: dayIn(B) }
   const undoA = act({ type: 'weighIn.remove', d: A, id: 'r2' }).result.undo
+  const removedA = structuredClone(dayIn(A))
   const undoB = act({ type: 'weighIn.remove', d: B, id: 'r3' }, NOW + 1000).result.undo
 
   assert.equal(act({ type: 'weighIn.restore', undo: undoA }, NOW + 2000).changed, true)
@@ -201,6 +202,9 @@ test('weighIn.restore puts the same weigh-in back, and settleDay keeps it, in bo
   assert.deepEqual([back.at, back.w], [before.r2.at, before.r2.w])
   assert.ok(back.t >= NOW + 2000)
   assert.ok(settleDay(structuredClone(dayIn(A))).ins.some(r => r.id === 'r2'))
+  // Na sincronização com um aparelho que ainda tem o dia com a pesagem apagada, ela fica, nas duas ordens.
+  assert.ok(mergeDay(structuredClone(removedA), structuredClone(dayIn(A))).ins.some(r => r.id === 'r2'))
+  assert.ok(mergeDay(structuredClone(dayIn(A)), structuredClone(removedA)).ins.some(r => r.id === 'r2'))
   assert.equal(dayIn(A).w, 80)
 
   assert.equal(act({ type: 'weighIn.restore', undo: undoB }, NOW + 3000).changed, true)
@@ -243,6 +247,8 @@ test('weighInCheck is off at 20 % above the last weigh-in, with the openGym text
   assert.equal(off.text, t('{0} is more than 15% off your last weigh-in, {1}.', fmtNum(96) + ' kg', fmtNum(80) + ' kg'))
   assert.match(off.text, /96 kg/)
   assert.deepEqual(JSON.parse(R.weighInCheck(84)), { off: false, last: 80, text: null })
+  // 92,04 grava 92, a exatos 15 %: não pede confirmação, como no openGym.
+  assert.deepEqual(JSON.parse(R.weighInCheck(92.04)), { off: false, last: 80, text: null })
 })
 
 test('goal.set and rateGoal.set save and refuse what openGym refuses; workoutBw.set needs a running workout', () => {
