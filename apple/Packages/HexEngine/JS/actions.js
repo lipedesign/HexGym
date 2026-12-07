@@ -40,7 +40,7 @@ import {
 import { measureView } from './measure.js'
 import { PLAN_ACTIONS } from './plans.js'
 import { RULE_IDS, setStreakRule } from '../../../../frontend/src/lib/streak-rule.js'
-import { CARDIO_KINDS, GOALS_MAX, GOAL_MAX, unitsOf, withCardioGoals } from '../../../../frontend/src/lib/cardio-goals.js'
+import { CARDIO_KINDS, GOALS_MAX, GOAL_MAX, readGoal, unitsOf, withCardioGoals } from '../../../../frontend/src/lib/cardio-goals.js'
 import { FORMULAS, formulaOf } from '../../../../frontend/src/lib/onerm.js'
 import { overrideKey, withOverride } from '../../../../frontend/src/lib/structuralBalance.js'
 import { TEMPLATES } from '../../../../frontend/src/lib/structuralBalanceTemplates.js'
@@ -561,8 +561,9 @@ const OWN_ACTIONS = {
   // As metas semanais de cardio, a primeira em destaque (o GoalSheet do components/CardioWeek.jsx, pelo
   // withCardioGoals do cardio-goals.js). O withCardioGoals descarta uma meta que não lê; aqui ela
   // lança: um tipo do CARDIO_KINDS, uma unidade que o tipo aceita (unitsOf: sem distância no
-  // "qualquer cardio", na escada e na corda), um valor acima de zero até o GOAL_MAX, sem repetir o
-  // tipo com a unidade, e até GOALS_MAX metas. A distância vai em km, como o documento guarda.
+  // "qualquer cardio", na escada e na corda), um valor acima de zero até o GOAL_MAX depois do
+  // arredondamento do readGoal (minutos e sessões inteiros, km a 0,001), sem repetir o tipo com a
+  // unidade, e até GOALS_MAX metas. A distância vai em km, como o documento guarda.
   'cardioGoals.set': {
     run(s, a) {
       need(Array.isArray(a.goals), a.type, 'goals precisa ser uma lista')
@@ -571,7 +572,7 @@ const OWN_ACTIONS = {
       for (const g of a.goals) {
         need(isMap(g) && CARDIO_KINDS.includes(g.kind), a.type, `a meta ${JSON.stringify(g)} não tem um tipo do CARDIO_KINDS`)
         need(unitsOf(g.kind).includes(g.unit), a.type, `a meta de ${g.kind} não aceita a unidade ${JSON.stringify(g.unit)}`)
-        need(typeof g.v === 'number' && Number.isFinite(g.v) && g.v > 0 && g.v <= GOAL_MAX[g.unit], a.type, `a meta de ${g.kind} em ${g.unit} precisa ser de 0 a ${GOAL_MAX[g.unit]}`)
+        need(typeof g.v === 'number' && readGoal(g) !== null, a.type, `a meta de ${g.kind} em ${g.unit} precisa ser de 0 a ${GOAL_MAX[g.unit]}`)
         const key = g.kind + '|' + g.unit
         need(!seen.has(key), a.type, `a meta de ${g.kind} em ${g.unit} está duas vezes`)
         seen.add(key)

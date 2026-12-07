@@ -70,7 +70,7 @@ const rangeStart = (days, now) => (days ? now - days * DAY : 0)
 // neste aparelho (o entryOf do views/Stats.jsx, linha 650).
 const entryOf = (S, id) => list(S.workouts).flatMap(w => list(w?.entries)).find(e => e?.id === id)
 
-// O nome de um exercício nas telas do Progresso: o nameOf do views/Stats.jsx (linhas 654 a 658), que
+// O nome de um exercício nas telas do Progresso: o nameOf do views/Stats.jsx (linhas 660 a 664), que
 // cai no nome guardado na entrada quando o exercício não existe neste aparelho.
 function nameOf(S, id) {
   if (EXIDX[id]) return exerciseNameFor(EXIDX[id])
@@ -78,7 +78,7 @@ function nameOf(S, id) {
   return entry?.muscleSnapshot?.n || entry?.n || String(id)
 }
 
-// O que a busca de exercícios do Progresso compara: o matcherOf do views/Stats.jsx (linhas 659 a 676).
+// O que a busca de exercícios do Progresso compara: o matcherOf do views/Stats.jsx (linhas 665 a 682).
 function matcherOf(S, id) {
   if (EXIDX[id]) return EXIDX[id]
   const entry = entryOf(S, id)
@@ -311,7 +311,7 @@ export function activity(S, { metric, now } = {}) {
 /**
  * Os exercícios com histórico, do treinado mais recentemente para o mais antigo: os do exHist do
  * views/Stats.jsx (linha 706), sobre o countedS, com a busca do seletor (o matchExercise sobre o
- * matcherOf, linha 1018) no idioma do motor. `sessions` conta os treinos com o exercício, e `last` é
+ * matcherOf, linha 1035) no idioma do motor. `sessions` conta os treinos com o exercício, e `last` é
  * o dia do mais recente.
  */
 export function exercisesWithHistory(S, { query } = {}) {
@@ -432,7 +432,7 @@ export function exerciseProgress(S, { exId, metric = null, range = 0, now } = {}
   const showMax = maxPts.length > 0
   const maxBest = showMax ? Math.max(...maxPts.map(p => p.y)) : 0
 
-  // Por série (Stats.jsx, linhas 794 a 825): o 1RM de cada série, ou as repetições sem carga, num
+  // Por série (Stats.jsx, linhas 799 a 825): o 1RM de cada série, ou as repetições sem carga, num
   // assistido ou quando o 1RM não dá; só com duas sessões e alguma com duas séries.
   let perSet = null
   if (reps) {

@@ -8,7 +8,7 @@
 import Foundation
 
 // Uma meta semanal de cardio, como o cardioGoals.set grava: o tipo (do CARDIO_KINDS do
-// cardio-goals.js), a unidade ("min", "km" ou "sessions") e o valor, com a distância em km. No resumo,
+// cardio-goals.js), a unidade ("min", "km" ou "n", o número de sessões) e o valor, com a distância em km. No resumo,
 // ela volta com o que foi feito na semana; esses campos só vêm do motor, e a ação manda só os três
 // primeiros.
 public struct CardioGoal: Codable, Equatable, Hashable, Sendable {

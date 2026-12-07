@@ -186,6 +186,9 @@ test('cardioGoals.set saves two goals and cardioWeek brings what was done this w
   rejects({ type: 'cardioGoals.set', goals: [{ kind: 'any', unit: 'km', v: 5 }] })
   rejects({ type: 'cardioGoals.set', goals: [{ kind: 'run', unit: 'mi', v: 5 }] })
   rejects({ type: 'cardioGoals.set', goals: [{ kind: 'run', unit: 'min', v: 0 }] })
+  // Um valor que o arredondamento do openGym leva a 0 também lança, em vez de apagar as metas.
+  rejects({ type: 'cardioGoals.set', goals: [{ kind: 'run', unit: 'min', v: 0.3 }] })
+  rejects({ type: 'cardioGoals.set', goals: [{ kind: 'run', unit: 'km', v: 0.0004 }] })
   rejects({ type: 'cardioGoals.set', goals: [{ kind: 'run', unit: 'min', v: 30 }, { kind: 'run', unit: 'min', v: 40 }] })
   const kinds = ['any', 'run', 'ride', 'swim', 'walk', 'hike', 'row']
   rejects({ type: 'cardioGoals.set', goals: kinds.flatMap(kind => [{ kind, unit: 'min', v: 30 }, { kind, unit: 'n', v: 2 }]) })
@@ -421,13 +424,27 @@ test('structuralBalance gives each role its status, balance.override swaps a rol
     workout('b', 30, [entry('0025', sets(105, 5)), entry('0043', sets(140, 5))]),
     workout('c', 3, [entry('0043', sets(145, 5))], { prs: ['0043'] }),
   ] })
+  // Cada ramo do reportData: as barras por semana (3m e 4w), por dia (7d) e por mês (um custom de
+  // mais de 124 dias), o custom com o começo depois do fim, e as duas semanas (domingo e segunda).
+  const same = (ours, want, label) => {
+    for (const k of ['range', 'totals', 'prev', 'perWeek', 'buckets', 'calendar', 'bodyweight', 'weekStart', 'activities']) assert.deepEqual(ours[k], want[k], `${label}: ${k}`)
+    assert.deepEqual(ours.lifts.map(({ name, ...l }) => l), want.lifts, `${label}: lifts`)
+    assert.deepEqual(ours.prs.map(p => [p.id, p.d, p.best]), want.prs.map(p => [p.id, p.d, p.best]), `${label}: prs`)
+    assert.deepEqual(ours.muscles.worked.map(m => [m.slug, m.sets]), want.muscles.worked.map(m => [m.slug, m.sets]), `${label}: worked`)
+    assert.deepEqual(ours.muscles.missed.map(m => m.slug), want.muscles.missed.map(m => m.slug), `${label}: missed`)
+  }
+  const ranges = [['3m'], ['4w'], ['7d'], ['custom', ago(200), ago(0)], ['custom', ago(10), ago(70)]]
+  for (const weekStart of [0, 1]) {
+    open({ ...doc(), weekStart })
+    for (const [range, from = null, to = null] of ranges) {
+      same(JSON.parse(R.report(range, from, to, NOW)), reportData(doc(), { range, from, to, today: ago(0) }), `${range} ${from} ${to} ws${weekStart}`)
+    }
+  }
+  open({ ...doc(), weekStart: 0 })
   const D = doc()
   const want = reportData(D, { range: '3m', today: ago(0) })
   const ours = JSON.parse(R.report('3m', null, null, NOW))
-  for (const k of ['range', 'totals', 'prev', 'perWeek', 'buckets', 'calendar', 'bodyweight', 'weekStart', 'activities']) assert.deepEqual(ours[k], want[k], k)
-  assert.deepEqual(ours.lifts.map(({ name, ...l }) => l), want.lifts)
-  assert.deepEqual(ours.prs.map(p => [p.id, p.d, p.best]), want.prs.map(p => [p.id, p.d, p.best]))
-  assert.deepEqual(ours.muscles.worked.map(m => [m.slug, m.sets]), want.muscles.worked.map(m => [m.slug, m.sets]))
+  same(ours, want, '3m')
   assert.deepEqual(ours.workouts.map(w => w.key), ['a', 'b', 'c'])
   const { weeks, ...streak } = ours.streak
   const { weeks: wantWeeks, ...wantStreak } = want.streak
