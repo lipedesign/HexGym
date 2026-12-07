@@ -116,7 +116,8 @@ private func object(_ text: Data) throws -> NSDictionary {
   #expect(try await engine.routines().isEmpty)
   #expect(try await engine.apply(.restoreRoutine(snapshot: snapshot)).changed)
   #expect(try await engine.week().days.first == WeekPlan.Day(day: 1, routineIds: [id]))
-  #expect(try await engine.starterPlans().map(\.id) == ["ppl", "upper-lower", "full-body", "5x5"])
+  // O openGym 1.4.5 trouxe os planos sem academia (peso do corpo, halteres, elásticos e hotel).
+  #expect(try await engine.starterPlans().map(\.id) == ["ppl", "upper-lower", "full-body", "5x5", "home-bw", "dumbbells", "bands", "hotel"])
 }
 
 // A leitura dos dias que um plano pronto troca (issue #120), de ponta a ponta: os dias de cada plano, a
@@ -125,7 +126,7 @@ private func object(_ text: Data) throws -> NSDictionary {
 @Test func theDaysAStarterPlanChangesComeFromTheEngineWithoutChangingTheDocument() async throws {
   let engine = try await loaded("pt-BR")
   _ = try await engine.freshDocument()
-  #expect(try await engine.starterPlans().map(\.weekdays) == [[1, 3, 5], [1, 2, 4, 5], [1, 3, 5], [1, 3, 5]])
+  #expect(try await engine.starterPlans().map(\.weekdays) == [[1, 3, 5], [1, 2, 4, 5], [1, 3, 5], [1, 3, 5], [1, 3, 5], [1, 3, 5], [1, 3, 5], [2, 4]])
   #expect(try await engine.starterPlanChanges("ppl") == [])
   let id = try #require(try await engine.apply(.createRoutine(name: "Peito")).id)
   _ = try await engine.apply(.setWeekDay(day: 1, routineIDs: [id]))
