@@ -124,9 +124,9 @@ import Testing
     #expect(bench.superset == .last)
     #expect(squat.superset == nil)
     #expect(unknown.spoken == "Exercício desconhecido, 3 × 10, em superset com \(bench.name)")
-    // A carga, quando há, vai na linha e no rótulo, por extenso.
-    #expect(bench.detail == "3 × 8\u{00A0}· 60 kg")
-    #expect(bench.spoken.hasPrefix("\(bench.name), 3 × 8, 60 quilogramas"))
+    // A carga, quando há, vai na linha e no rótulo, no alvo do motor (issue #163).
+    #expect(bench.detail == "3 × 8\u{00A0}· 60\u{00A0}kg")
+    #expect(bench.spoken.hasPrefix("\(bench.name), 3 × 8 · 60 kg"))
     #expect(bench.spoken.hasSuffix(", em superset com Exercício desconhecido"))
     #expect(squat.spoken == "\(squat.name), 5 × 5")
     // O menu da linha: separar quem está no superset, juntar o último com o próximo.
@@ -136,6 +136,26 @@ import Testing
     // A linha do desconhecido abre no editor do exercício como qualquer outra.
     let draft = SlotDraft(try #require(try await engine.routines().first?.slots.first), unit: .kg)
     #expect(draft.sets == 3 && draft.reps == 10)
+  }
+
+  // Issue #163: a prancha lateral e a rosca por lado do documento lados-e-faixa dizem o lado na linha e
+  // no VoiceOver, com o alvo inteiro do motor, o mesmo da tela do treino.
+  @Test func thePerSideExercisesSayPerSideOnTheirRows() async throws {
+    let engine = try await engine(try #require(FixtureDocuments.text(named: "lados-e-faixa")))
+    let model = RoutineEditorModel(routines: try await engine.routines(), weekStart: 1, text: RoutineEditorText(locale: portuguese))
+    let editor = try #require(model.editor("r-lados"))
+    let targets = ["2 × 0:30 · por lado", "3 × 8-12 · 60 kg", "3 × 16-20 · 10 kg · 8-10/lado", "10 · 8 · 6 · 80 kg"]
+    let shown = editor.slots.map { $0.detail.replacing("\u{2060}", with: "").replacing("\u{00A0}", with: " ") }
+    #expect(shown == targets)
+    let plank = editor.slots[0], curl = editor.slots[2]
+    #expect(plank.spoken == "\(plank.name), 2 × 0:30 · por lado")
+    #expect(curl.spoken == "\(curl.name), 3 × 16-20 · 10 kg · 8-10/lado")
+    // Na linha, o "·" fica com o que vem antes dele, o número fica com a unidade e o "8-10/lado" não se
+    // parte: em AX5 a linha quebra só depois de um "·".
+    #expect(curl.detail == "3 × 16-\u{2060}20\u{00A0}· 10\u{00A0}kg\u{00A0}· 8-\u{2060}10/\u{2060}lado")
+    #expect(plank.detail == "2 × 0:30\u{00A0}· por lado")
+    #expect(RoutineEditorModel.line("1 × 20 min @ 8 km/h") == "1 × 20\u{00A0}min @ 8\u{00A0}km/\u{2060}h")
+    #expect(RoutineEditorModel.line("2 séries · por lado") == "2\u{00A0}séries\u{00A0}· por lado")
   }
 
   @Test func theNoteIsCutByItsUTF16LengthLikeTheEngineMeasuresIt() async throws {
