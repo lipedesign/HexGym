@@ -4,7 +4,8 @@
 // Ajustes, cada uma com o seu NavigationStack. O Início é a tela inicial (HomeView, Task 7 do plano da
 // fase 3), e o app abre nele; as Rotinas são a lista das rotinas, com o editor (RoutinesView, Task 11 da
 // fase 2); os Exercícios são a biblioteca (LibraryView, Task 9), e um toque abre o detalhe do exercício
-// (Task 10); o Histórico mostra um ContentUnavailableView até a Task 12 da fase 3. O detalhe de um erro
+// (Task 10); o Histórico é a lista dos treinos feitos, e um toque abre o detalhe de um (HistoryView e
+// WorkoutDetailView, Task 12 da fase 3), o mesmo que o último treino do Início abre. O detalhe de um erro
 // vai para o log, nunca para a tela.
 //
 // A tela do treino (Task 8 da fase 3) cobre as abas, num fullScreenCover, e abre pelo zoom do "Começar
@@ -89,6 +90,11 @@ private struct RootTabs: View {
   @State private var tab = RootTab.launch()
   // A tela inicial, criada uma vez com o documento aberto.
   @State private var home: HomeScreen
+  // O histórico, criado uma vez com o documento aberto: a lista e os detalhes, que o Início também abre.
+  @State private var history: HistoryScreen
+  // A pilha da aba Histórico: o detalhe de um treino por cima da lista. Com -HexGymWorkoutDetail <chave>,
+  // já começa no detalhe dele, para os prints (HistoryLaunch).
+  @State private var historyPath = HistoryLaunch.path
   // A biblioteca, criada uma vez com o documento aberto: o catálogo fica guardado entre as abas.
   @State private var library: LibraryModel
   // A lista das rotinas e a biblioteca da escolha de exercícios do editor, separada da aba Exercícios,
@@ -116,6 +122,7 @@ private struct RootTabs: View {
   init(model: AppModel) {
     self.model = model
     _home = State(initialValue: HomeScreen(app: model))
+    _history = State(initialValue: HistoryScreen(app: model))
     _library = State(initialValue: LibraryModel(app: model))
     _routines = State(initialValue: RoutinesScreen(app: model))
     _pickLibrary = State(initialValue: LibraryModel(app: model))
@@ -127,7 +134,7 @@ private struct RootTabs: View {
     TabView(selection: $tab) {
       Tab("Home", systemImage: "house", value: RootTab.home) {
         NavigationStack {
-          HomeView(screen: home) { tab = .routines }
+          HomeView(screen: home, history: history) { tab = .routines }
         }
         .background { BreathingGlow() }
       }
@@ -148,8 +155,8 @@ private struct RootTabs: View {
         .background { BreathingGlow() }
       }
       Tab("History", systemImage: "clock.arrow.circlepath", value: RootTab.history) {
-        NavigationStack {
-          HistoryPlaceholder()
+        NavigationStack(path: $historyPath) {
+          HistoryView(screen: history)
         }
         .background { BreathingGlow() }
       }
@@ -175,19 +182,6 @@ private struct RootTabs: View {
       launcher.openOnLaunch()
       Task { await launcher.runDemo(workout, reduceMotion: reduceMotion) }
     }
-  }
-}
-
-// A aba Histórico até a Task 12 do plano da fase 3, que põe a lista dos treinos no lugar.
-private struct HistoryPlaceholder: View {
-  var body: some View {
-    ContentUnavailableView {
-      Label("History", systemImage: "clock.arrow.circlepath")
-    } description: {
-      Text("Your finished workouts will show up here.")
-    }
-    .navigationTitle("History")
-    .containerBackground(.clear, for: .navigation)
   }
 }
 

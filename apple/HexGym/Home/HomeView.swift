@@ -15,7 +15,8 @@
 //
 // O "Começar treino" começa o treino e abre a tela do treino, e o "Continuar treino" abre a do treino em
 // andamento (Task 8): o botão principal é a origem do zoom, e quem começa e abre é o WorkoutLauncher do
-// RootView, pelo ambiente (workoutDoor). Até a Task 12, o último treino não abre o detalhe.
+// RootView, pelo ambiente (workoutDoor). O último treino abre o detalhe dele, o do Histórico (Task 12), na
+// pilha da aba, pela chave do home.last.
 //
 // A regra da #71 vale aqui: no cartão de vidro, o texto vai só em branco; a cor do tema fica na semana, na
 // chama da sequência e nos botões, sobre o fundo da tela; o último treino fica no cartão do sistema.
@@ -25,14 +26,16 @@
 //
 // Escolha recomendada, com a delegação do Lipe de 03/11/2026: "Hoje" e o dia da semana em cima do título
 // do cartão; o tempo do treino no estilo de número do HexDesign; a semana com o título "Semana"; a chama no
-// destaque do tema, como a chama laranja do openGym; e o último treino no cartão do sistema, sem a seta,
-// até ele abrir o detalhe.
+// destaque do tema, como a chama laranja do openGym; e o último treino no cartão do sistema, com a seta
+// do detalhe que ele abre (Task 12).
 import HexDesign
 import HexEngine
 import SwiftUI
 
 struct HomeView: View {
   let screen: HomeScreen
+  // O histórico, para o detalhe que o último treino abre.
+  let history: HistoryScreen
   // O botão do app vazio leva para a aba Rotinas.
   let goToRoutines: () -> Void
 
@@ -60,6 +63,9 @@ struct HomeView: View {
     }
     .overlay { overlay }
     .navigationTitle("Home")
+    .navigationDestination(for: HistoryRoute.self) { route in
+      WorkoutDetailView(screen: history.detail(route.key))
+    }
     .task { await screen.load() }
     .onChange(of: screen.documentRevision) { Task { await screen.load() } }
     .onChange(of: scenePhase) { _, phase in
@@ -124,7 +130,11 @@ private struct HomeContent: View {
         VStack(alignment: .leading, spacing: HexSpacing.s) {
           SettingsHeader("Last workout")
             .id(HomeAnchor.last)
-          LastWorkoutRow(last: last)
+          NavigationLink(value: HistoryRoute(key: last.key)) {
+            LastWorkoutRow(last: last)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(Text(verbatim: last.spoken))
         }
       }
     }
@@ -326,27 +336,34 @@ private struct StreakLine: View {
 }
 
 // O último treino, no cartão do sistema (#1C1C1E, ou #242426 com Aumentar Contraste): o nome e, embaixo,
-// a data, a duração e as séries. Até a Task 12, não abre nada, e por isso não é botão nem tem a seta.
+// a data, a duração e as séries, com a seta do detalhe que ele abre (Task 12). O link em volta é o botão,
+// com a fala do modelo como rótulo.
 private struct LastWorkoutRow: View {
   let last: HomeLastWorkout
 
   var body: some View {
-    VStack(alignment: .leading, spacing: HexSpacing.xxs) {
-      Text(verbatim: last.name)
-        .font(.body.weight(.semibold))
-        .foregroundStyle(Color.white)
-        .fixedSize(horizontal: false, vertical: true)
-      Text(verbatim: last.detail)
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+    HStack(spacing: HexSpacing.s) {
+      VStack(alignment: .leading, spacing: HexSpacing.xxs) {
+        Text(verbatim: last.name)
+          .font(.body.weight(.semibold))
+          .foregroundStyle(Color.white)
+          .fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: last.detail)
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      Image(systemName: "chevron.right")
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.tertiary)
+        .accessibilityHidden(true)
     }
-    .frame(maxWidth: .infinity, minHeight: HexTarget.minimum, alignment: .leading)
+    .frame(minHeight: HexTarget.minimum)
     .padding(.horizontal, HexSpacing.m)
     .padding(.vertical, HexSpacing.s)
     .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: HexRadius.card, style: .continuous))
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: last.spoken))
+    .contentShape(RoundedRectangle(cornerRadius: HexRadius.card, style: .continuous))
   }
 }
 
