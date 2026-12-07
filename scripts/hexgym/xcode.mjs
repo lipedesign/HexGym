@@ -10,8 +10,9 @@
 // primeira abertura (decisão do tech lead, 03/11/2026). Sem nenhum, um erro diz o que fazer.
 // O swiftTestFlags dá os argumentos que o swift test precisa com aquele swift: com as Command Line
 // Tools, o caminho do plugin do TestingMacros, e com um Xcode completo, nenhum. O pickSimulator
-// escolhe, entre os simuladores que já existem, o iPhone em que a parte app do check.mjs roda os
-// testes, ou confere o que a sessão pediu no HEXGYM_SIMULATOR.
+// escolhe, entre os simuladores que já existem, o iPhone e o Apple Watch em que a parte app do
+// check.mjs roda os testes, ou confere o que a sessão pediu no HEXGYM_SIMULATOR e no
+// HEXGYM_WATCH_SIMULATOR.
 //
 //   node scripts/hexgym/xcode.mjs                    # o Xcode completo: xcodebuild, xcrun e codesign
 //   node scripts/hexgym/xcode.mjs --swift            # o do swift test dos pacotes
@@ -69,51 +70,72 @@ export function swiftTestFlags(dir, { exists = fs.existsSync } = {}) {
 }
 
 // O udid do simulador em que os testes do app rodam, pelo texto de xcrun simctl list devices available
-// --json: no iOS mais novo que for 26 ou acima, o primeiro aparelho disponível com o nome começando
-// por family. Só escolhe entre os que existem: não cria, não liga e não apaga nenhum. Sem nenhum, um
-// erro diz o que falta.
-// Com um requested (o udid que o check.mjs lê do HEXGYM_SIMULATOR, issue #168), cada sessão roda no
-// próprio simulador: ele volta se está disponível, é do tipo family pelo deviceTypeIdentifier (o nome
-// pode ser qualquer um, como HexGym-141) e está num iOS 26 ou mais novo. Se não serve, um erro diz o
-// udid, o motivo e como listar os simuladores, sem cair em outro aparelho. Vazio vale como nenhum.
+// --json. Só escolhe entre os que existem: não cria, não liga e não apaga nenhum. Sem nenhum, um erro
+// diz o que falta. A family diz o aparelho e o sistema dele:
+//   - iPhone: no iOS mais novo que for 26 ou acima, o primeiro aparelho disponível com o nome começando
+//     por iPhone;
+//   - Apple Watch (Task 4 do plano da fase 4, issue #245): no watchOS mais novo que for 26 ou acima, o
+//     Apple Watch disponível de maior tela (os milímetros do tipo), e o primeiro deles num empate.
+// Com um requested, cada sessão roda no próprio simulador (issue #168): o udid que o check.mjs lê do
+// HEXGYM_SIMULATOR, para o iPhone, ou do HEXGYM_WATCH_SIMULATOR, para o Watch. Ele volta se está
+// disponível, é do tipo family pelo deviceTypeIdentifier (o nome pode ser qualquer um, como
+// HexGym-141) e está num sistema 26 ou mais novo. Se não serve, um erro diz o udid, o motivo, o nome da
+// variável e como listar os simuladores, sem cair em outro aparelho. Vazio vale como nenhum.
 // Não lê o ambiente: quem chama passa o requested.
+const FAMILIES = {
+  iPhone: { os: 'iOS', variable: 'HEXGYM_SIMULATOR' },
+  'Apple Watch': { os: 'watchOS', variable: 'HEXGYM_WATCH_SIMULATOR' },
+}
+
 export function pickSimulator(simctlJSON, family = 'iPhone', requested) {
+  const kind = FAMILIES[family]
+  if (!kind) throw new Error(`aparelho desconhecido: ${family} (aparelhos: ${Object.keys(FAMILIES).join(', ')})`)
   const { devices = {} } = JSON.parse(simctlJSON)
   const udid = String(requested ?? '').trim()
-  if (udid) return requestedSimulator(devices, family, udid)
+  if (udid) return requestedSimulator(devices, family, kind, udid)
   let best = null
   for (const [runtime, list] of Object.entries(devices)) {
-    const version = iosVersion(runtime)
+    const version = osVersion(runtime, kind.os)
     if (!version) continue
     if (version[0] < 26 || (best && compareVersions(version, best.version) <= 0)) continue
-    const device = list.find(d => d.isAvailable === true && typeof d.name === 'string' && d.name.startsWith(family))
+    const fits = (Array.isArray(list) ? list : []).filter(d => d.isAvailable === true && typeof d.name === 'string' && d.name.startsWith(family))
+    // O de maior tela no Watch (o primeiro num empate); o primeiro da lista no iPhone.
+    const device = family === 'Apple Watch' ? fits.reduce((a, d) => (!a || screen(d) > screen(a) ? d : a), null) : fits[0]
     if (device) best = { version, udid: device.udid }
   }
-  if (!best) throw new Error(`nenhum simulador de ${family} com iOS 26 ou mais novo`)
+  if (!best) throw new Error(`nenhum simulador de ${family} com ${kind.os} 26 ou mais novo`)
   return best.udid
 }
 
+// Os milímetros da tela de um Apple Watch, pelo tipo (Apple-Watch-Series-11-46mm) ou pelo nome; 0 sem eles.
+function screen(device) {
+  const m = /(\d+)\s*-?mm\b/i.exec(`${device.deviceTypeIdentifier ?? ''} ${device.name ?? ''}`)
+  return m ? Number(m[1]) : 0
+}
+
 // O simulador pedido, procurado em todos os runtimes: o udid dele, ou um erro com o motivo.
-function requestedSimulator(devices, family, udid) {
-  const refuse = why => new Error(`o simulador ${udid} do HEXGYM_SIMULATOR ${why}; veja os simuladores com xcrun simctl list devices available`)
+function requestedSimulator(devices, family, kind, udid) {
+  const refuse = why => new Error(`o simulador ${udid} do ${kind.variable} ${why}; veja os simuladores com xcrun simctl list devices available`)
+  const type = `com.apple.CoreSimulator.SimDeviceType.${family.replaceAll(' ', '-')}-`
   for (const [runtime, list] of Object.entries(devices)) {
     const device = (Array.isArray(list) ? list : []).find(d => d.udid === udid)
     if (!device) continue
     if (device.isAvailable !== true) throw refuse('não está disponível')
     // com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro: o tipo, que não muda com o nome.
-    if (!String(device.deviceTypeIdentifier ?? '').startsWith(`com.apple.CoreSimulator.SimDeviceType.${family}-`)) throw refuse(`não é ${family}`)
-    const version = iosVersion(runtime)
-    if (!version) throw refuse('não está num iOS')
-    if (version[0] < 26) throw refuse(`está no iOS ${version.slice(0, version[2] ? 3 : 2).join('.')}, abaixo do 26`)
+    if (!String(device.deviceTypeIdentifier ?? '').startsWith(type)) throw refuse(`não é ${family}`)
+    const version = osVersion(runtime, kind.os)
+    if (!version) throw refuse(`não está num ${kind.os}`)
+    if (version[0] < 26) throw refuse(`está no ${kind.os} ${version.slice(0, version[2] ? 3 : 2).join('.')}, abaixo do 26`)
     return device.udid
   }
   throw refuse('não existe ou não está disponível')
 }
 
-// com.apple.CoreSimulator.SimRuntime.iOS-27-0: a versão do iOS, [maior, menor, correção], com o
-// terceiro número opcional (0 quando falta); null num runtime que não é iOS.
-function iosVersion(runtime) {
-  const m = /\.iOS-(\d+)-(\d+)(?:-(\d+))?$/.exec(runtime)
+// com.apple.CoreSimulator.SimRuntime.iOS-27-0 ou ...watchOS-26-1: a versão do sistema os,
+// [maior, menor, correção], com o terceiro número opcional (0 quando falta); null num runtime de outro
+// sistema.
+function osVersion(runtime, os) {
+  const m = new RegExp(`\\.${os}-(\\d+)-(\\d+)(?:-(\\d+))?$`).exec(runtime)
   return m ? m.slice(1).map(n => Number(n ?? 0)) : null
 }
 

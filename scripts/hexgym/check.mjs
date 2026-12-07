@@ -59,11 +59,16 @@ const appBuild = (scheme, platform) =>
 // xcodebuild cria desligando o original (QA do PR #81).
 // Com HEXGYM_SIMULATOR=<udid>, a rodada vai para esse simulador, e cada sessão ou QA usa o seu, sem
 // cair no mesmo aparelho que as outras (issue #168). Um udid que não serve faz o check parar com um erro.
-const appTests = () => {
+// A rodada dos testes do Watch (Task 4 do plano da fase 4, issue #245) é a mesma, com o esquema
+// HexGymWatch, num Apple Watch com watchOS 26 ou mais novo, e com o HEXGYM_WATCH_SIMULATOR no lugar do
+// HEXGYM_SIMULATOR.
+const simulatorTests = (scheme, family, requested) => {
   const simctl = execFileSync('xcrun', ['simctl', 'list', 'devices', 'available', '--json'], { encoding: 'utf8', env: { ...process.env, ...xcodeIn() } })
-  const udid = pickSimulator(simctl, 'iPhone', process.env.HEXGYM_SIMULATOR)
-  return [...PROJECT, '-scheme', 'HexGym', '-destination', `id=${udid}`, ...DERIVED, '-parallel-testing-enabled', 'NO', 'test']
+  const udid = pickSimulator(simctl, family, requested)
+  return [...PROJECT, '-scheme', scheme, '-destination', `id=${udid}`, ...DERIVED, '-parallel-testing-enabled', 'NO', 'test']
 }
+const appTests = () => simulatorTests('HexGym', 'iPhone', process.env.HEXGYM_SIMULATOR)
+const watchTests = () => simulatorTests('HexGymWatch', 'Apple Watch', process.env.HEXGYM_WATCH_SIMULATOR)
 
 // Sempre nesta ordem, e cada Task põe a sua parte no lugar dela:
 // scripts, engine, load, packages, app.
@@ -153,13 +158,15 @@ export const PARTS = {
       env: () => ({ DEVELOPER_DIR: developerDir({ swiftOnly: true }) }),
     },
   ],
-  // Os dois builds da Task 9 e a rodada de testes do app, com os testes do AppModel. Só a rodada de
-  // testes conta, porque build não roda teste. O env de todas e o args da rodada são funções: sem o
-  // Xcode, ou sem um simulador de iPhone com iOS 26 ou mais novo, só esta parte falha.
+  // Os dois builds da Task 9, a rodada de testes do app, com os testes do AppModel, e a dos testes do
+  // Watch (issue #245), com os do WatchStore. Só as rodadas de testes contam, porque build não roda
+  // teste. O env de todas e o args das rodadas são funções: sem o Xcode, ou sem um simulador de iPhone
+  // com iOS 26 ou de Apple Watch com watchOS 26 ou mais novos, só esta parte falha.
   app: [
     { name: 'build do app', cmd: 'xcodebuild', args: appBuild('HexGym', 'iOS Simulator'), env: xcodeIn },
     { name: 'build do Watch', cmd: 'xcodebuild', args: appBuild('HexGymWatch', 'watchOS Simulator'), env: xcodeIn },
     { name: 'testes do app', cmd: 'xcodebuild', args: appTests, env: xcodeIn },
+    { name: 'testes do Watch', cmd: 'xcodebuild', args: watchTests, env: xcodeIn },
   ],
 }
 
