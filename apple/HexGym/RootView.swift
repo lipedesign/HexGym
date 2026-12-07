@@ -11,7 +11,10 @@
 // A tela do treino (Task 8 da fase 3) cobre as abas, num fullScreenCover, e abre pelo zoom do "Começar
 // treino" (WorkoutLauncher): a origem é o botão principal do Início ou o "Começar" do editor de rotina, que
 // recebem o namespace e o lançador pelo ambiente (workoutDoor). Se o começo falhar, um alerta da Apple
-// diz. Com -HexGymWorkout YES, a tela abre sozinha quando há um treino em andamento.
+// diz. Com -HexGymWorkout YES, a tela abre sozinha quando há um treino em andamento. Depois do "Terminar"
+// (Task 11), o resumo entra no lugar da tela do treino, no mesmo fullScreenCover, e o "Pronto" fecha a tela
+// com o Início na frente; com -HexGymFinish YES (só no Debug), o treino do documento preparado termina e o
+// resumo abre sozinho (FinishLaunch).
 //
 // A Siri e os Atalhos (Task 15 da fase 3): o StartWorkoutIntent deixa um pedido (StartRequest.pending), e
 // as abas atendem quando aparecem, também quando o pedido abriu o app: o StartRequest.decide, pelo resumo
@@ -175,25 +178,37 @@ private struct RootTabs: View {
       }
     }
     .environment(\.workoutDoor, WorkoutDoor(namespace: zoom, launcher: launcher))
-    .fullScreenCover(isPresented: $launcher.isPresented) {
-      WorkoutView(screen: workout) { launcher.close(reduceMotion: reduceMotion) }
+    .fullScreenCover(isPresented: $launcher.isPresented, onDismiss: { workout.clearSummary() }) {
+      WorkoutCover(screen: workout, close: { launcher.close(reduceMotion: reduceMotion) }, done: leaveSummary)
         .hexStartWorkoutDestination(id: launcher.source, in: zoom)
     }
     .alert("Couldn't start the workout.", isPresented: $launcher.startFailed) {
       Button("OK", role: .cancel) {}
     }
     // O treino em andamento chegou (o -HexGymWorkout YES ou o -HexGymWorkoutDemo inicio), ou acabou com
-    // a tela aberta: a tela fecha.
+    // a tela aberta: a tela fecha, menos quando ele acabou pelo "Terminar", que põe o resumo no lugar dela.
     .onChange(of: model.session.workout?.id, initial: true) { _, id in
-      if id == nil, launcher.isPresented { launcher.close(reduceMotion: reduceMotion) }
+      if id == nil, launcher.isPresented, !workout.holdsCover { launcher.close(reduceMotion: reduceMotion) }
       launcher.openOnLaunch()
       Task { await launcher.runDemo(workout, reduceMotion: reduceMotion) }
+      Task { await launcher.finishOnLaunch(workout) }
+      Task { await launcher.runFinishDemo(workout, reduceMotion: reduceMotion, done: leaveSummary) }
+    }
+    // O finish que não deu resumo (o motor recusou, ou o treino já tinha saído) não segura a tela.
+    .onChange(of: workout.holdsCover) { _, holds in
+      if !holds, model.session.workout == nil, launcher.isPresented { launcher.close(reduceMotion: reduceMotion) }
     }
     // Um pedido da Siri ou dos Atalhos, que chegou agora ou esperava as abas aparecerem.
     .onChange(of: StartRequest.pending, initial: true) { _, request in
       guard request != nil, let request = StartRequest.take() else { return }
       Task { await answer(request) }
     }
+  }
+
+  // O "Pronto" do resumo: o Início na frente, e a tela fecha para ele.
+  private func leaveSummary() {
+    tab = .home
+    launcher.closeSummary(reduceMotion: reduceMotion)
   }
 
   // Atende o pedido da Siri: o Início na frente e, pela decisão, a tela do treino em andamento ou um treino
@@ -220,6 +235,29 @@ private struct RootTabs: View {
   }
 
   private static let logger = Logger(subsystem: "app.hexgym", category: "siri")
+}
+
+// O que o fullScreenCover do treino mostra: a tela do treino e, depois do "Terminar", o resumo no lugar dela
+// (Task 11), com o enter do HexDesign; com Reduzir Movimento, só a opacidade muda.
+private struct WorkoutCover: View {
+  let screen: WorkoutScreen
+  let close: () -> Void
+  let done: () -> Void
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    ZStack {
+      if let summary = screen.summary {
+        FinishSummaryView(model: summary, done: done)
+          .transition(.opacity)
+      } else {
+        WorkoutView(screen: screen, close: close)
+          .transition(.opacity)
+      }
+    }
+    .animation(HexMotion.enter.animation(reduceMotion: reduceMotion), value: screen.summary != nil)
+  }
 }
 
 // O documento não abriu: a marca e a linha do erro, como a tela provisória mostrava.

@@ -9,6 +9,7 @@ import { stateJson } from '../../../../frontend/src/lib/state-json.js'
 import * as actions from './actions.js'
 import * as library from './library.js'
 import * as measure from './measure.js'
+import * as plans from './plans.js'
 import * as session from './session.js'
 import * as weight from './weight.js'
 import * as workouts from './workouts.js'
@@ -129,6 +130,21 @@ export function starterPlans() {
 
 export function starterPlanChanges(planId) {
   return JSON.stringify(actions.starterPlanChanges(opened(), planId))
+}
+
+// Os programas e o rodízio (plans.js), sem mudar nada, no instante now em ms: a lista dos programas
+// (o que está andando, os do perfil e os prontos), um programa pelo id (ou null) e o rodízio. As ações
+// deles são as programme.*, schedule.mode e rotation.* do apply.
+export function programmes(now) {
+  return JSON.stringify(plans.programmes(opened(), now))
+}
+
+export function programme(id, now) {
+  return JSON.stringify(plans.programme(opened(), id, now))
+}
+
+export function rotation(now) {
+  return JSON.stringify(plans.rotation(opened(), now))
 }
 
 // O treino em andamento (session.js), com o controlador do openGym e o carimbo do update(). Recebe o
