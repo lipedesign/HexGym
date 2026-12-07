@@ -60,7 +60,7 @@ private nonisolated final class CasesBundle {}
 
   // Um rascunho com esta carga e este incremento, pelo SlotSummary que o motor manda.
   static func draft(_ load: Double, _ increment: Double, unit: WeightUnit) throws -> SlotDraft {
-    let json = #"{"id":"0025","name":"x","known":true,"setsReps":"3×10","increment":\#(increment),"repStep":1,"weight":\#(load)}"#
+    let json = #"{"id":"0025","name":"x","known":true,"setsReps":"3×10","target":"3×10","increment":\#(increment),"repStep":1,"weight":\#(load)}"#
     return SlotDraft(try JSONDecoder().decode(SlotSummary.self, from: Data(json.utf8)), unit: unit)
   }
 

@@ -15,7 +15,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import zlib from 'node:zlib'
 import * as R from './runtime.js'
-import { plain, readableTarget, setsRepsText, targetText } from './texts.js'
+import { plain, readableTarget, setsRepsText, slotText, targetText } from './texts.js'
 
 const pack = lang => zlib.inflateRawSync(fs.readFileSync(new URL(`../Sources/HexEngine/Resources/langs/${lang}.json.deflate`, import.meta.url))).toString('utf8')
 R.setLanguage(pack('en'), pack('pt-BR'))
@@ -104,6 +104,24 @@ test('a rep range reads 8-12 with a plain hyphen, in the workout and in the rout
   // A progressão tripla tem a faixa das séries também.
   assert.equal(setsRepsText({ mode: 'reps', sets: 3, setsMax: 5, reps: 12, repsMin: 8 }), '3-5 × 8-12')
   assert.equal(plain('a \u2014 b \u2013 c'), 'a - b - c')
+})
+
+test('the routine editor says per side, with the same target the workout shows (issue #163)', () => {
+  const now = open('lados-e-faixa')
+  const slots = JSON.parse(R.routines())[0].slots
+  // A prancha lateral e a rosca por lado dizem o lado no editor, como o exLine do openGym e o alvo da
+  // tela do treino: o mesmo texto nos dois lugares.
+  assert.deepEqual(slots.map(s => s.target), ['2 × 0:30 · por lado', '3 × 8-12 · 60 kg', '3 × 16-20 · 10 kg · 8-10/lado', '10 · 8 · 6 · 80 kg'])
+  assert.deepEqual(slots.map(s => s.target), active(now).entries.map(e => e.target))
+  // O resumo do editor nunca fica vazio: um slot sem séries nem repetições diz "1 série", como o
+  // setsRepsText, e o resto do alvo vem depois.
+  assert.equal(slotText({ mode: 'reps' }, 'kg'), '1 série')
+  assert.equal(slotText({ mode: 'reps', side: true }, 'kg'), '1 série · por lado')
+  assert.equal(slotText({ mode: 'reps', weight: 20, side: true }, 'kg'), '1 série · 20 kg · por lado')
+  assert.equal(slotText({ mode: 'reps', sets: 2, side: true }, 'kg'), '2 séries · por lado')
+  assert.equal(slotText({ mode: 'reps', sets: 3, reps: 17, side: true }, 'kg'), '3 × 17 · 8,5/lado')
+  assert.equal(slotText({ mode: 'time', sets: 2, sec: 'x', side: true }, 'kg'), '2 × 0:45 · por lado')
+  assert.equal(slotText({ mode: 'reps', sets: 3, reps: 10, weight: 20, bodyweight: true }, 'lb'), '3 × 10 · +20 lb')
 })
 
 test('the side not done yet reads with a plain hyphen, where openGym writes an en dash', () => {
