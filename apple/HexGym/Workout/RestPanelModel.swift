@@ -32,6 +32,8 @@ nonisolated struct RestText: Equatable, Sendable {
   // O idioma dos textos e das falas: pt-BR ou en.
   let locale: Locale
   let rest, restOver, switchSides, skip, nextSet, lessLabel, moreLabel: String
+  // O lugar de um aquecimento na Dynamic Island compacta: "A1", "W1" em inglês (Task 13, LiveContent).
+  let warmupPlaceFormat: String
   private let upNextFormat, upNextSidedFormat, upNextWarmupFormat, ofRestFormat, toSwitchFormat: String
   private let left, right: String
 
@@ -46,6 +48,7 @@ nonisolated struct RestText: Equatable, Sendable {
     nextSet = text("Next set")
     lessLabel = text("15 seconds less")
     moreLabel = text("15 seconds more")
+    warmupPlaceFormat = text("W%lld")
     upNextFormat = text("Up next: %@, set %lld of %lld")
     upNextSidedFormat = text("Up next: %@, set %lld of %lld (%@)")
     upNextWarmupFormat = text("Up next: %@, warm-up %lld")

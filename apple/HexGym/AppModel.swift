@@ -85,8 +85,8 @@ import os
 
   private static let logger = Logger(subsystem: "app.hexgym", category: "app")
 
-  // O aviso do descanso e a Live Activity que não fazem nada: os dos testes, e a Live Activity do app até
-  // a Task 13. O app passa o SystemRestAlerts pelo live(alerts:) (Task 9).
+  // O aviso do descanso e a Live Activity que não fazem nada: os dos testes. O app passa o SystemRestAlerts
+  // (Task 9) e o WorkoutActivityController (Task 13) pelo live(alerts:activity:).
   init(engine: HexEngine, store: DocumentStore?,
        alerts: any RestAlerts = SilentRestAlerts(), activity: any WorkoutActivityControlling = SilentWorkoutActivity(),
        routineList: RoutineList? = nil) {
@@ -262,15 +262,18 @@ import os
 
   // O app de verdade: o documento na pasta do App Group. Quando ela não abre, o store é nil, e o
   // appGroupDirectory já disse no log por quê. O alerts é o aviso do descanso que o app usa (o
-  // SystemRestAlerts, que o HexGymApp passa, Task 9).
-  static func live(alerts: any RestAlerts = SilentRestAlerts()) -> AppModel {
+  // SystemRestAlerts, que o HexGymApp passa, Task 9), e o activity, a Live Activity (o
+  // WorkoutActivityController, Task 13). Com um documento preparado, os dois valem também, para os
+  // prints do aviso e da Live Activity.
+  static func live(alerts: any RestAlerts = SilentRestAlerts(),
+                   activity: any WorkoutActivityControlling = SilentWorkoutActivity()) -> AppModel {
     #if DEBUG
     if let fixture = FixtureLoader.requested() {
-      return AppModel(engine: HexEngine(), store: FixtureLoader.store(named: fixture), alerts: alerts)
+      return AppModel(engine: HexEngine(), store: FixtureLoader.store(named: fixture), alerts: alerts, activity: activity)
     }
     #endif
     let store = (try? DocumentStore.appGroupDirectory()).map { DocumentStore(directory: $0) }
-    return AppModel(engine: HexEngine(), store: store, alerts: alerts,
+    return AppModel(engine: HexEngine(), store: store, alerts: alerts, activity: activity,
                     routineList: store == nil ? nil : RoutineList.appGroup())
   }
 

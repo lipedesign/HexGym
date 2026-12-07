@@ -15,6 +15,8 @@
 		0D9AF0BFB70319B53563FD33 /* HexStore in Frameworks */ = {isa = PBXBuildFile; productRef = FD10DF20928C0DA753FF1560 /* HexStore */; };
 		5F8A2671B61085C847BBD79F /* HexBody in Frameworks */ = {isa = PBXBuildFile; productRef = 364092657B63B37F9224E843 /* HexBody */; };
 		70EB7320411CB8789C95D8CD /* HexSync in Frameworks */ = {isa = PBXBuildFile; productRef = 8B31CE53AA1151311B296B33 /* HexSync */; };
+		B3D1A7E64C2F9A0815E7C342 /* HexLive in Frameworks */ = {isa = PBXBuildFile; productRef = D4A9C3E71B6F2085C3D9A167 /* HexLive */; };
+		C8E2F41A93B75D06A1F4E258 /* HexLive in Frameworks */ = {isa = PBXBuildFile; productRef = E7F1B2D84A3C9E5067B2C4F9 /* HexLive */; };
 		7D8B27A75A0672F92F9AD7CD /* HexDesign in Frameworks */ = {isa = PBXBuildFile; productRef = 065F48265460A29DF3541267 /* HexDesign */; };
 		7F77EDAF80727F612A7E91BA /* HexDesign in Frameworks */ = {isa = PBXBuildFile; productRef = A1415B7FF0EAECE2DA7FCDAF /* HexDesign */; };
 		945F248E32746F935A176598 /* HexDesign in Frameworks */ = {isa = PBXBuildFile; productRef = 42AFEE8145ADF29955546C99 /* HexDesign */; };
@@ -134,6 +136,7 @@
 				0A7E58F518548C3667BCAE03 /* HexEngine in Frameworks */,
 				0D9AF0BFB70319B53563FD33 /* HexStore in Frameworks */,
 				70EB7320411CB8789C95D8CD /* HexSync in Frameworks */,
+				B3D1A7E64C2F9A0815E7C342 /* HexLive in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -142,6 +145,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0953718FEB0A988BEE83AB0D /* HexDesign in Frameworks */,
+				C8E2F41A93B75D06A1F4E258 /* HexLive in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -225,6 +229,7 @@
 				F7D667231290D9949914F205 /* HexEngine */,
 				FD10DF20928C0DA753FF1560 /* HexStore */,
 				8B31CE53AA1151311B296B33 /* HexSync */,
+				D4A9C3E71B6F2085C3D9A167 /* HexLive */,
 			);
 			productName = HexGym;
 			productReference = 3627FAE9EF11E89EF9EFFD08 /* HexGym.app */;
@@ -248,6 +253,7 @@
 			name = HexGymWidgets;
 			packageProductDependencies = (
 				5E24FEE5B721DD7596AA690F /* HexDesign */,
+				E7F1B2D84A3C9E5067B2C4F9 /* HexLive */,
 			);
 			productName = HexGymWidgets;
 			productReference = 39F9A71A33881EFF75201641 /* HexGymWidgets.appex */;
@@ -370,6 +376,7 @@
 				64D051F7B3F1AEE98EB90496 /* XCLocalSwiftPackageReference "Packages/HexBody" */,
 				09952F40D04E1D8C4E70AAFB /* XCLocalSwiftPackageReference "Packages/HexSync" */,
 				B5A1F664ECDDF7E1958941F2 /* XCLocalSwiftPackageReference "Packages/WatchCore" */,
+				F2C8E4A16D9B3075E1A8D3B6 /* XCLocalSwiftPackageReference "Packages/HexLive" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 63A820911F1A58DC1B3052B6 /* Products */;
@@ -823,6 +830,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/WatchCore;
 		};
+		F2C8E4A16D9B3075E1A8D3B6 /* XCLocalSwiftPackageReference "Packages/HexLive" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/HexLive;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -861,6 +872,14 @@
 		1A30847444F9CAFE0BEEAB67 /* WatchCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = WatchCore;
+		};
+		D4A9C3E71B6F2085C3D9A167 /* HexLive */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HexLive;
+		};
+		E7F1B2D84A3C9E5067B2C4F9 /* HexLive */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = HexLive;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

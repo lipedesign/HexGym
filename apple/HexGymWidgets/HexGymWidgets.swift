@@ -1,5 +1,6 @@
-// Os widgets do iPhone. Nesta fase, um só, pequeno, com a marca em fundo preto e um traço na cor do
-// tema. O tema vem dos UserDefaults do App Group, que a galeria do app grava: a linha do tempo tem uma
+// Os widgets do iPhone: o widget pequeno, com a marca em fundo preto e um traço na cor do tema, e a Live
+// Activity do treino (WorkoutLiveActivity, Task 13 do plano da fase 3), juntos no HexGymWidgetBundle. O
+// tema do widget vem dos UserDefaults do App Group, que a galeria do app grava: a linha do tempo tem uma
 // entrada e nunca pede outra, e o app pede uma linha do tempo nova quando o tema muda.
 import HexDesign
 import SwiftUI
@@ -46,6 +47,13 @@ struct WordmarkView: View {
 }
 
 @main
+struct HexGymWidgetBundle: WidgetBundle {
+  var body: some Widget {
+    WordmarkWidget()
+    WorkoutLiveActivity()
+  }
+}
+
 struct WordmarkWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "HexGymWordmark", provider: WordmarkProvider()) { entry in
