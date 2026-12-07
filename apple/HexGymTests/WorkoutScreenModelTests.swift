@@ -144,6 +144,43 @@ import Testing
     #expect(screen.model?.panel?.title == "Desenvolvimento militar em pé com barra\u{00A0}· Série 1 de 3")
   }
 
+  // A tela manda as ações ao motor em fila, e o descanso (Task 9) manda por dois caminhos ao mesmo tempo: o
+  // toque e o fim do tempo (nota do QA da Task 8, PR #160, achado 5). Três toques seguidos, sem esperar a
+  // tela: "Registrar série", "+15 s" e "Pular". Eles chegam ao motor na ordem em que saíram, e cada um vê o
+  // treino que o de antes deixou: o "+15 s" acha o descanso que a série começou (fora de ordem, ele não
+  // acharia descanso nenhum e não faria nada), e o "Pular" acaba o descanso já com os 15 s a mais.
+  @Test func twoActionsInARowReachTheEngineInOrderAndTheSecondSeesTheFirst() async throws {
+    let folder = try TemporaryFolder()
+    try FixtureLoader.document(named: "treino-em-andamento").write(to: folder.url.appending(path: "state.json"))
+    let alerts = RecordedAlerts()
+    let app = AppModel(engine: HexEngine(language: "pt-BR"), store: DocumentStore(directory: folder.url), alerts: alerts)
+    await app.start()
+    await app.session.refresh()
+    let screen = WorkoutScreen(app: app, locale: Locale(identifier: "pt-BR"))
+    await screen.ready()
+    // O desenvolvimento, fora do superset: cada série descansa.
+    await screen.select(WorkoutRef(entry: 3, set: 0)).value
+    let done = try #require(app.session.workout?.done)
+    #expect(app.session.workout?.rest == nil as ActiveWorkout.Rest?); #expect(screen.rest == nil)
+    let calls = alerts.calls.count
+
+    let log = screen.log(), more = screen.adjustRest(by: 15), skip = screen.skipRest()
+    await log.value; await more.value; await skip.value
+    #expect(app.session.workout?.done == done + 1)
+    #expect(app.session.workout?.rest == nil as ActiveWorkout.Rest?); #expect(screen.rest == nil)
+    // O aviso conta a mesma história: agendado pela série, de novo 15 s depois, e cancelado no fim.
+    let after = Array(alerts.calls.dropFirst(calls))
+    #expect(after.count == 3)
+    guard after.count == 3, case .schedule(let first, _, _) = after[0], case .schedule(let second, _, _) = after[1] else {
+      Issue.record("as chamadas do aviso: \(after)")
+      return
+    }
+    #expect(second == first.addingTimeInterval(15))
+    #expect(after[2] == .cancel)
+    // O painel da série volta, na série seguinte do desenvolvimento.
+    #expect(screen.model?.panel?.title == "Desenvolvimento militar em pé com barra\u{00A0}· Série 2 de 3")
+  }
+
   @Test func theClockShowsMinutesUnderAnHourAndHoursAbove() throws {
     #expect(WorkoutScreenModel.elapsed(0) == "0:00")
     #expect(WorkoutScreenModel.elapsed(59.9) == "0:59")

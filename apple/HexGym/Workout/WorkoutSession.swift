@@ -33,12 +33,15 @@ import os
   @ObservationIgnored private var readRevision: Int?
   // Os perform em andamento: enquanto há um, quem lê de novo depois da revision é ele.
   @ObservationIgnored private var performing = 0
+  // O pedido da permissão de avisar, feito no começo do treino sem segurar a ação (Task 9, escolha 6): o
+  // sistema só responde quando a pessoa toca no diálogo. Guardado para os testes esperarem por ele.
+  @ObservationIgnored private(set) var permission: Task<Void, Never>?
 
   private static let logger = Logger(subsystem: "app.hexgym", category: "treino")
 
-  init(model: AppModel, alerts: any RestAlerts, activity: any WorkoutActivityControlling) {
+  init(model: AppModel, alerts: any RestAlerts, activity: any WorkoutActivityControlling, locale: Locale = .current) {
     self.model = model
-    self.effects = SessionEffects(alerts: alerts, activity: activity)
+    self.effects = SessionEffects(alerts: alerts, activity: activity, text: RestText(locale: locale))
     watchRevision()
   }
 
@@ -65,6 +68,12 @@ import os
       guard let self else { return }
       self.haptic = haptic
       self.hapticTick += 1
+    }
+    // O primeiro começo de treino pede a permissão de avisar o fim do descanso (escolha 6); nos outros, o
+    // sistema já tem a resposta e não pergunta de novo.
+    if case .start = action {
+      let alerts = effects.alerts
+      permission = Task { await alerts.requestPermission() }
     }
     return outcome
   }
@@ -136,7 +145,7 @@ enum WorkoutLaunch {
 
   // Com -HexGymWorkoutDemo inicio ou rotina (Task 8), o roteiro de um vídeo do PR: do Início
   // (WorkoutLauncher.runDemo) ou do editor de rotina (RoutineEditorView), aberto com -HexGymTab rotinas
-  // -HexGymRoutine <id>.
+  // -HexGymRoutine <id>. Com descanso (Task 9), o do descanso, na tela do treino (WorkoutLauncher.runDemo).
   static func demo(_ defaults: UserDefaults = .standard) -> String? {
     defaults.string(forKey: "HexGymWorkoutDemo")
   }

@@ -1,11 +1,13 @@
 // Os testes dos documentos preparados (os cinco da Task 6 do plano da fase 3, os dois do Início da
 // Task 7, o da issue #161 e os três da Task 1 do plano da fase 5C): os onze abrem no motor de verdade, com
 // o que cada um promete, e o relógio de cada um vai para hoje na carga (FixtureLoader). As leituras dos
-// programas e do rodízio têm o teste delas no PlansTests do HexEngine, no instante de cada documento.
+// programas e do rodízio têm o teste delas no PlansTests do HexEngine, no instante de cada documento. O
+// último é o do -HexGymRestSeconds da Task 9 (issue #138).
 // O segundo roda sete dias seguidos, um de cada dia da semana, porque o print pode sair em qualquer um.
 
 import Foundation
 import HexEngine
+import HexStore
 import Testing
 @testable import HexGym
 
@@ -144,5 +146,24 @@ import Testing
         }
       }
     }
+  }
+  // O -HexGymRestSeconds <n> da Task 9 (issue #138): todo descanso que começar no treino dura n segundos, e o
+  // que o documento já tinha fica como está. Sem o argumento, o documento não muda.
+  @Test func restSecondsMakesEveryRestThatStartsLastThatLong() async throws {
+    let data = try FixtureLoader.document(named: "descanso")
+    #expect(try FixtureLoader.withRestSeconds(data, nil) == data)
+    let folder = try TemporaryFolder()
+    try FixtureLoader.withRestSeconds(data, 8).write(to: folder.url.appending(path: "state.json"))
+    let model = AppModel(engine: HexEngine(language: "pt-BR"), store: DocumentStore(directory: folder.url))
+    await model.start()
+    let kept = try #require(try await model.engine.activeWorkout()?.rest)
+    #expect(kept.total == 90)
+    // A volta do superset acaba, e o descanso que começa tem 8 s.
+    for _ in 0..<2 {
+      let next = try #require(try await model.engine.activeWorkout()?.next)
+      _ = try await model.perform(SessionAction.markSet(entry: next.entry, set: next.set, done: true))
+    }
+    let fresh = try #require(try await model.engine.activeWorkout()?.rest)
+    #expect(fresh.total == 8); #expect(fresh.remaining <= 8 && fresh.remaining >= 7)
   }
 }

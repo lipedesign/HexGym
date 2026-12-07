@@ -65,6 +65,17 @@
         }
       }
     },
+    "%@ of rest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ de descanso"
+          }
+        }
+      }
+    },
     "%@ on the background" : {
       "localizations" : {
         "pt-BR" : {
@@ -92,6 +103,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plano %@ carregado"
+          }
+        }
+      }
+    },
+    "%@ to switch sides" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ para trocar de lado"
           }
         }
       }
@@ -324,6 +346,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 treino no total"
+          }
+        }
+      }
+    },
+    "15 seconds less" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 segundos a menos"
+          }
+        }
+      }
+    },
+    "15 seconds more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 segundos a mais"
           }
         }
       }
@@ -2385,6 +2429,17 @@
         }
       }
     },
+    "Rest’s over" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descanso acabou"
+          }
+        }
+      }
+    },
     "Resume" : {
       "localizations" : {
         "pt-BR" : {
@@ -2900,6 +2955,17 @@
         }
       }
     },
+    "Switch sides" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trocar de lado"
+          }
+        }
+      }
+    },
     "Target" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3250,6 +3316,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unidade"
+          }
+        }
+      }
+    },
+    "Up next: %@, set %lld of %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora: %1$@, série %2$lld de %3$lld"
+          }
+        }
+      }
+    },
+    "Up next: %@, set %lld of %lld (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora: %1$@, série %2$lld de %3$lld (%4$@)"
+          }
+        }
+      }
+    },
+    "Up next: %@, warm-up %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora: %1$@, aquecimento %2$lld"
           }
         }
       }
