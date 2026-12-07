@@ -1,8 +1,9 @@
 // O que o JavaScriptCore não tem e o motor usa: o structuredClone, com que routines.js,
 // session-routines.js e session-edit.js copiam rotinas e sessões. O script do motor importa este
 // arquivo antes de todo o resto, para o global existir quando os módulos do lib rodam
-// (scripts/build-hexgym-engine.mjs). Os outros complementos da seção 8.2 do design doc, o console
-// e os timers, vêm do Swift.
+// (scripts/build-hexgym-engine.mjs). O host-web.js, importado primeiro, traz o URL, o fetch, o
+// TextEncoder, o TextDecoder, o Blob e o AbortController (issue #26). Os outros complementos da
+// seção 8.2 do design doc, o console e os timers, vêm do Swift.
 //
 // cloneStructured copia, como o structuredClone do navegador, o que o motor usa: objetos, arrays,
 // Date, Map, Set, valores undefined e referências repetidas ou circulares, que continuam
@@ -10,6 +11,8 @@
 // Função e símbolo lançam um erro com name DataCloneError, como lá; os outros tipos que o nativo
 // copia (RegExp, Error, ArrayBuffer e afins) o motor não usa, e aqui lançam o mesmo erro, em vez
 // de sair uma cópia errada.
+
+import './host-web.js'
 
 class DataCloneError extends Error {
   constructor(what) {
