@@ -28,7 +28,7 @@ import { loadCfAccess, reloadCfAccess } from '../lib/cf-access.js'
 import { loadCoachDevice, saveCoachDevice, coachDeviceSettings } from '../lib/coach-device.js'
 import { initCoachSchedule } from '../lib/coach-schedule.js'
 import { DEF, clone, draftOf, freshState, restartedState, stateFromSaved, hasData, restoredStateFor } from '../lib/state-core.js'
-import { sanitizeAccent } from '../lib/accent.js'
+import { sanitizeAccent, NEW_ACCENT } from '../lib/accent.js'
 import { registerExerciseAliases } from '../lib/exercise-aliases.js'
 import { pushSupported, disablePush } from '../lib/push.js'
 
