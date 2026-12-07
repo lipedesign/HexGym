@@ -39,11 +39,13 @@ test('every target has the app group', () => {
 // plano da fase 2 (issue #95): o HexBody entra do mesmo jeito, só no alvo HexGym, porque só o
 // iPhone mostra o corpo nesta fase; os widgets e o Watch não o têm. Task 5 do plano da fase 5A (issue
 // #199): o HexSync entra do mesmo jeito, só no alvo HexGym, porque só o iPhone fala com o servidor
-// openGym; o Watch não recebe o token. Task 13 do plano da fase 3 (issue #142): o HexLive entra no app,
-// que começa e atualiza a Live Activity, e nos widgets do iPhone, que a desenham; o Watch não o tem.
+// openGym; o Watch não recebe o token. Task 1 do plano da fase 4 (issue #242): o WatchCore entra do
+// mesmo jeito, só no alvo HexGymWatch, porque é a lógica do treino no pulso. Task 13 do plano da fase 3
+// (issue #142): o HexLive entra no app, que começa e atualiza a Live Activity, e nos widgets do iPhone,
+// que a desenham; o Watch não o tem.
 const TARGETS = ['HexGym', 'HexGymWidgets', 'HexGymWatch', 'HexGymWatchWidgets']
-const PACKAGES = { HexDesign: TARGETS, HexBody: ['HexGym'], HexSync: ['HexGym'], HexLive: ['HexGym', 'HexGymWidgets'] }
-test('the HexDesign package is linked to the four app targets, HexBody and HexSync to the app only, and HexLive to the app and its widgets', () => {
+const PACKAGES = { HexDesign: TARGETS, HexBody: ['HexGym'], HexSync: ['HexGym'], HexLive: ['HexGym', 'HexGymWidgets'], WatchCore: ['HexGymWatch'] }
+test('the HexDesign package is linked to the four app targets, HexBody and HexSync to the app only, HexLive to the app and its widgets, and WatchCore to the Watch only', () => {
   for (const [name, linked] of Object.entries(PACKAGES)) {
     assert.match(pbx, new RegExp(`relativePath = Packages/${name};`))
     const products = [...pbx.matchAll(new RegExp(`/\\* ${name} \\*/ = \\{\\s*isa = XCSwiftPackageProductDependency;\\s*productName = ${name};`, 'g'))]

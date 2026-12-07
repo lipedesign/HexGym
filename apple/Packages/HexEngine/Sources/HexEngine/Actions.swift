@@ -81,9 +81,11 @@ public struct SlotFields: Codable, Equatable, Sendable {
 }
 
 // Um ajuste do documento. O tema, a cor e o idioma não estão aqui de propósito: o HexGym nunca grava
-// os três (seção 8.12 e escolha 4 do plano).
+// os três (seção 8.12 e escolha 4 do plano). O weighIn (pesar antes do treino) e o bwDaily (o valor do
+// dia com várias pesagens: "first", "avg" ou "last") são da Task 1 da frente B da fase 5; trocar o
+// bwDaily refaz o valor de cada dia.
 public enum SettingChange: Encodable, Equatable, Sendable {
-  case unit(String), body(String), weekStart(Int), restSec(Int), effort(String)
+  case unit(String), body(String), weekStart(Int), restSec(Int), effort(String), weighIn(Bool), bwDaily(String)
 
   // A chave do documento e o valor, como o settings.set do actions.js recebe.
   var key: String {
@@ -93,13 +95,16 @@ public enum SettingChange: Encodable, Equatable, Sendable {
     case .weekStart: "weekStart"
     case .restSec: "restSec"
     case .effort: "effort"
+    case .weighIn: "weighIn"
+    case .bwDaily: "bwDaily"
     }
   }
 
   var value: JSONValue {
     switch self {
-    case .unit(let v), .body(let v), .effort(let v): .string(v)
+    case .unit(let v), .body(let v), .effort(let v), .bwDaily(let v): .string(v)
     case .weekStart(let v), .restSec(let v): .number(Double(v))
+    case .weighIn(let v): .bool(v)
     }
   }
 
@@ -135,10 +140,49 @@ public enum EngineAction: Encodable, Sendable {
   // Apaga o treino da chave (a do histórico, Workouts.swift) pelo sameWorkout do openGym, sem levar
   // junto outro treino antigo sem id. Uma chave que não existe volta como o TypeError do motor.
   case deleteWorkout(key: String)
+  // As pesagens (Task 1 da frente B da fase 5, weight.js e actions.js), com o peso na unidade do
+  // perfil, arredondado a 0,1 pelo motor, e o dia local "2026-12-07", até hoje. A pesagem nova leva o
+  // id que o app gera; sem hora (at nil), o motor usa a do openGym (agora para hoje; num dia passado, a
+  // da primeira pesagem dele, ou 08:00). Uma pesagem no mesmo dia e na mesma hora de outra corrige a
+  // que existe, e o id do resultado é o dela.
+  case addWeighIn(day: String, at: String?, weight: Double, id: String)
+  case editWeighIn(day: String, id: String, to: WeighInChange)
+  // O resultado traz o undo para o restoreWeighIn.
+  case removeWeighIn(day: String, id: String)
+  case restoreWeighIn(undo: WeighInUndo)
+  // A meta de peso, ou nil para tirar.
+  case setWeightGoal(Double?)
+  // O corredor do ritmo semanal, ou nil para tirar.
+  case setRateGoal(RateGoal?)
+  // O peso do corpo do treino em andamento, o que a pessoa digitou na folha antes do treino, ou nil
+  // com "Pular". Sem treino em andamento, volta como o TypeError do motor.
+  case setWorkoutBw(Double?)
+  // Os programas e o rodízio (plans.js e Plans.swift, Task 1 do plano da fase 5C). O n de uma semana vai
+  // de 1 ao número de semanas; as semanas de um programa, de 1 a 16; o rpe da semana fica em RPE, de 6
+  // a 10, ou nil; as chaves dos targets são as do ProgrammeDetail.Target.key; o bump do programmeRepeat
+  // é 0 ("Repetir") ou 2,5 ("Outra vez, um pouco mais pesado"). O programmeNew e o programmeStarter
+  // devolvem o id do programa novo no ActionOutcome, e o programmeStarter, quantas rotinas entraram.
+  case programmeNew(name: String, weeks: Int)
+  case programmeRename(id: String, name: String)
+  case programmeWeeks(id: String, weeks: Int)
+  case programmeUseCurrentPlan(id: String)
+  case programmeWeek(id: String, n: Int, deload: Bool, rpe: Double?, targets: [String: WeekTarget])
+  case programmeCopyWeek(id: String, n: Int)
+  case programmeDelete(id: String)
+  case programmeStarter(starterID: String)
+  case programmeStart(id: String)
+  case programmePause, programmeResume, programmeEnd
+  case programmeRepeat(bump: Double)
+  case scheduleMode(ScheduleMode)
+  // As rotinas e os dias de descanso ("rest"), na ordem. A lista vazia para a passada e fica no rodízio.
+  case rotationSave([String])
+  case rotationStart, rotationStop, rotationRestart
 
   private enum Keys: String, CodingKey {
     case type, name, id, glyph, from, to, snapshot, routineId, exerciseIds, at, index, exerciseId, fields, day, routineIds, planId
     case key, value
+    case weeks, n, deload, rpe, targets, starterId, bump, mode, sequence
+    case d, w, undo, targetW, rateGoal, bw
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -186,29 +230,91 @@ public enum EngineAction: Encodable, Sendable {
       try type("favourite.toggle"); try c.encode(id, forKey: .id)
     case .deleteWorkout(let key):
       try type("workout.delete"); try c.encode(key, forKey: .key)
+    // Os nil vão como null: o motor confere que a chave veio.
+    case .addWeighIn(let day, let at, let weight, let id):
+      try type("weighIn.add"); try c.encode(day, forKey: .d); try c.encode(at, forKey: .at); try c.encode(weight, forKey: .w)
+      try c.encode(id, forKey: .id)
+    case .editWeighIn(let day, let id, let to):
+      try type("weighIn.edit"); try c.encode(day, forKey: .d); try c.encode(id, forKey: .id); try c.encode(to, forKey: .to)
+    case .removeWeighIn(let day, let id):
+      try type("weighIn.remove"); try c.encode(day, forKey: .d); try c.encode(id, forKey: .id)
+    case .restoreWeighIn(let undo):
+      try type("weighIn.restore"); try c.encode(undo, forKey: .undo)
+    case .setWeightGoal(let weight):
+      try type("goal.set"); try c.encode(weight, forKey: .targetW)
+    case .setRateGoal(let goal):
+      try type("rateGoal.set"); try c.encode(goal, forKey: .rateGoal)
+    case .setWorkoutBw(let weight):
+      try type("workoutBw.set"); try c.encode(weight, forKey: .bw)
+    case .programmeNew(let name, let weeks):
+      try type("programme.new"); try c.encode(name, forKey: .name); try c.encode(weeks, forKey: .weeks)
+    case .programmeRename(let id, let name):
+      try type("programme.rename"); try c.encode(id, forKey: .id); try c.encode(name, forKey: .name)
+    case .programmeWeeks(let id, let weeks):
+      try type("programme.weeks"); try c.encode(id, forKey: .id); try c.encode(weeks, forKey: .weeks)
+    case .programmeUseCurrentPlan(let id):
+      try type("programme.useCurrentPlan"); try c.encode(id, forKey: .id)
+    case .programmeWeek(let id, let n, let deload, let rpe, let targets):
+      try type("programme.week"); try c.encode(id, forKey: .id); try c.encode(n, forKey: .n); try c.encode(deload, forKey: .deload)
+      if let rpe { try c.encode(rpe, forKey: .rpe) } else { try c.encodeNil(forKey: .rpe) }
+      try c.encode(targets, forKey: .targets)
+    case .programmeCopyWeek(let id, let n):
+      try type("programme.copyWeek"); try c.encode(id, forKey: .id); try c.encode(n, forKey: .n)
+    case .programmeDelete(let id):
+      try type("programme.delete"); try c.encode(id, forKey: .id)
+    case .programmeStarter(let starterID):
+      try type("programme.starter"); try c.encode(starterID, forKey: .starterId)
+    case .programmeStart(let id):
+      try type("programme.start"); try c.encode(id, forKey: .id)
+    case .programmePause:
+      try type("programme.pause")
+    case .programmeResume:
+      try type("programme.resume")
+    case .programmeEnd:
+      try type("programme.end")
+    case .programmeRepeat(let bump):
+      try type("programme.repeat"); try c.encode(bump, forKey: .bump)
+    case .scheduleMode(let mode):
+      try type("schedule.mode"); try c.encode(mode, forKey: .mode)
+    case .rotationSave(let sequence):
+      try type("rotation.save"); try c.encode(sequence, forKey: .sequence)
+    case .rotationStart:
+      try type("rotation.start")
+    case .rotationStop:
+      try type("rotation.stop")
+    case .rotationRestart:
+      try type("rotation.restart")
     }
   }
 
-  // O texto JSON que o apply manda ao motor. O do desfazer leva o texto do snapshot colado como
-  // está, porque o JSONEncoder o passaria por um dicionário e trocaria a ordem das chaves; as outras
-  // ações não levam objeto do motor, e vão pelo JSONEncoder.
+  // O texto JSON que o apply manda ao motor. Os dois desfazer levam o texto do motor colado como
+  // está (o snapshot da rotina e o undo da pesagem), porque o JSONEncoder o passaria por um dicionário
+  // e trocaria a ordem das chaves; as outras ações não levam objeto do motor, e vão pelo JSONEncoder.
   func text() throws -> Data {
-    guard case .restoreRoutine(let snapshot) = self else { return try JSONEncoder().encode(self) }
-    return Data(#"{"type":"routine.restore","snapshot":"#.utf8) + snapshot.json + Data("}".utf8)
+    switch self {
+    case .restoreRoutine(let snapshot):
+      return Data(#"{"type":"routine.restore","snapshot":"#.utf8) + snapshot.json + Data("}".utf8)
+    case .restoreWeighIn(let undo):
+      return Data(#"{"type":"weighIn.restore","undo":"#.utf8) + undo.json + Data("}".utf8)
+    default:
+      return try JSONEncoder().encode(self)
+    }
   }
 }
 
-// O que a ação devolveu. O JS manda { changed, result: { id?, snapshot?, routines? } }; o Decodable lê
-// o result por dentro e deixa plano.
+// O que a ação devolveu. O JS manda { changed, result: { id?, snapshot?, routines?, undo? } }; o
+// Decodable lê o result por dentro e deixa plano.
 public struct ActionOutcome: Decodable, Equatable, Sendable {
   public let changed: Bool
   public let id: String?
   // O apply troca o snapshot decodificado pelo texto dele na resposta (RoutineSnapshot(response:)).
   public internal(set) var snapshot: RoutineSnapshot?
   public let routines: Int?
+  // O desfazer do removeWeighIn, que o apply também troca pelo texto da resposta.
+  public internal(set) var undo: WeighInUndo?
 
   private enum Keys: String, CodingKey { case changed, result }
-  private enum ResultKeys: String, CodingKey { case id, snapshot, routines }
+  private enum ResultKeys: String, CodingKey { case id, snapshot, routines, undo }
 
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: Keys.self)
@@ -217,6 +323,7 @@ public struct ActionOutcome: Decodable, Equatable, Sendable {
     id = try r.decodeIfPresent(String.self, forKey: .id)
     snapshot = try r.decodeIfPresent(RoutineSnapshot.self, forKey: .snapshot)
     routines = try r.decodeIfPresent(Int.self, forKey: .routines)
+    undo = try r.decodeIfPresent(WeighInUndo.self, forKey: .undo)
   }
 }
 
@@ -243,7 +350,17 @@ public struct WeekPlan: Codable, Equatable, Sendable {
   public let weekStart: Int, days: [Day]
 }
 
-public struct DocumentSettings: Codable, Equatable, Sendable { public let unit: String, body: String, weekStart: Int, restSec: Int, effort: String? }
+// Os ajustes do documento. O weighIn e o bwDaily são opcionais, para um JSON de antes deles decodificar
+// igual; o motor sempre manda os dois, e sem eles valem os padrões do openGym (o DEF): pesar antes do
+// treino ligado (asksWeighIn) e o valor do dia pela primeira pesagem (dailyMode).
+public struct DocumentSettings: Codable, Equatable, Sendable {
+  public let unit: String, body: String, weekStart: Int, restSec: Int, effort: String?
+  public var weighIn: Bool? = nil
+  public var bwDaily: String? = nil
+
+  public var asksWeighIn: Bool { weighIn ?? true }
+  public var dailyMode: String { bwDaily ?? "first" }
+}
 
 // Um plano pronto: o id, quantos dias ele ocupa e quais (weekdays, o getDay() de cada um, 0 é o domingo,
 // na ordem do plano).
@@ -256,6 +373,7 @@ extension HexEngine {
     let response = try run("apply", [text, (now.timeIntervalSince1970 * 1000).rounded()])
     var outcome: ActionOutcome = try decodedAction(response)
     if outcome.snapshot != nil { outcome.snapshot = try RoutineSnapshot(response: response) }
+    if outcome.undo != nil { outcome.undo = try WeighInUndo(response: response) }
     return outcome
   }
 

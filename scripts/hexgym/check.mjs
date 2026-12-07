@@ -116,9 +116,12 @@ export const PARTS = {
   // testes de print do HexDesign só rodam com HEXDESIGN_PRINTS no ambiente: sem ela, ficam pulados e
   // não contam. Depois, todos os do HexBody (issue #95), também como os do HexStore. Depois, todos os
   // do HexSync (issue #199), também como os do HexStore; oito deles sobem o openGym de verdade pelo
-  // scripts/hexgym/opengym-test-server.mjs, que precisa do node no PATH e do npm ci --prefix api. Por
-  // fim, todos os do HexLive (issue #142), também como os do HexStore; no Mac, sem o ActivityKit.
-  // O args e o env são funções: sem o swift, só esta parte falha.
+  // scripts/hexgym/opengym-test-server.mjs, que precisa do node no PATH e do npm ci --prefix api. Depois,
+  // todos os do HexLive (issue #142), também como os do HexStore; no Mac, sem o ActivityKit.
+  // Por último, todos os do WatchCore (issue #242), como os do HexStore e com --parallel: eles são
+  // XCTest, e o swift test só grava o XUnit do XCTest no --xunit-output quando roda em paralelo (sem
+  // ele, só sai o do Swift Testing, com zero testes, e a parte não contaria os 204). O args e o env
+  // são funções: sem o swift, só esta parte falha.
   packages: [
     { name: `HexEngine, com os casos gravados em ${TIME_ZONES[0]}`, cmd: 'swift', args: () => hexEngineTest(), env: () => swiftIn(TIME_ZONES[0]) },
     ...TIME_ZONES.slice(1).map(zone => ({
@@ -148,6 +151,11 @@ export const PARTS = {
     {
       name: 'HexLive', cmd: 'swift',
       args: () => ['test', ...swiftTestFlags(developerDir({ swiftOnly: true })), '--package-path', 'apple/Packages/HexLive'],
+      env: () => ({ DEVELOPER_DIR: developerDir({ swiftOnly: true }) }),
+    },
+    {
+      name: 'WatchCore', cmd: 'swift',
+      args: () => ['test', ...swiftTestFlags(developerDir({ swiftOnly: true })), '--package-path', 'apple/Packages/WatchCore', '--parallel'],
       env: () => ({ DEVELOPER_DIR: developerDir({ swiftOnly: true }) }),
     },
   ],

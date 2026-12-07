@@ -20,6 +20,7 @@
 		7D8B27A75A0672F92F9AD7CD /* HexDesign in Frameworks */ = {isa = PBXBuildFile; productRef = 065F48265460A29DF3541267 /* HexDesign */; };
 		7F77EDAF80727F612A7E91BA /* HexDesign in Frameworks */ = {isa = PBXBuildFile; productRef = A1415B7FF0EAECE2DA7FCDAF /* HexDesign */; };
 		945F248E32746F935A176598 /* HexDesign in Frameworks */ = {isa = PBXBuildFile; productRef = 42AFEE8145ADF29955546C99 /* HexDesign */; };
+		E6AD910FA1B566CE41E30139 /* WatchCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1A30847444F9CAFE0BEEAB67 /* WatchCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -153,6 +154,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7F77EDAF80727F612A7E91BA /* HexDesign in Frameworks */,
+				E6AD910FA1B566CE41E30139 /* WatchCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -277,6 +279,7 @@
 			name = HexGymWatch;
 			packageProductDependencies = (
 				A1415B7FF0EAECE2DA7FCDAF /* HexDesign */,
+				1A30847444F9CAFE0BEEAB67 /* WatchCore */,
 			);
 			productName = HexGymWatch;
 			productReference = 3EFE4DC36DBEC630D4BFE19F /* HexGymWatch.app */;
@@ -372,6 +375,7 @@
 				6FB7F657AB6F3F027C850634 /* XCLocalSwiftPackageReference "Packages/HexDesign" */,
 				64D051F7B3F1AEE98EB90496 /* XCLocalSwiftPackageReference "Packages/HexBody" */,
 				09952F40D04E1D8C4E70AAFB /* XCLocalSwiftPackageReference "Packages/HexSync" */,
+				B5A1F664ECDDF7E1958941F2 /* XCLocalSwiftPackageReference "Packages/WatchCore" */,
 				F2C8E4A16D9B3075E1A8D3B6 /* XCLocalSwiftPackageReference "Packages/HexLive" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -822,6 +826,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/HexSync;
 		};
+		B5A1F664ECDDF7E1958941F2 /* XCLocalSwiftPackageReference "Packages/WatchCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/WatchCore;
+		};
 		F2C8E4A16D9B3075E1A8D3B6 /* XCLocalSwiftPackageReference "Packages/HexLive" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/HexLive;
@@ -860,6 +868,10 @@
 		8B31CE53AA1151311B296B33 /* HexSync */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = HexSync;
+		};
+		1A30847444F9CAFE0BEEAB67 /* WatchCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = WatchCore;
 		};
 		D4A9C3E71B6F2085C3D9A167 /* HexLive */ = {
 			isa = XCSwiftPackageProductDependency;
