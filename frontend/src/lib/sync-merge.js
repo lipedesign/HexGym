@@ -689,6 +689,10 @@ export function mergeDeletions(a, b) {
 /**
  * `S` without the entries `deleted` says were removed after they were last edited. Returns the
  * removed workouts too (their kept loads need a second look). Mutates `S`.
+ *
+ * A known limit (HexGym #176): this judges an entry by its `_ts` while mergeEntry takes each
+ * field by its `_f`. An entry kept by an edit made after the removal holds a field another copy
+ * edited before it, or not, depending on which copies met first (sync-merge.property.test.js).
  */
 function applyDeletions(S, deleted) {
   const gone = []
