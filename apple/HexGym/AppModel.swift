@@ -178,7 +178,8 @@ import os
     case .createRoutine, .renameRoutine, .duplicateRoutine, .moveRoutine, .deleteRoutine, .restoreRoutine, .loadStarterPlan:
       true
     case .setRoutineGlyph, .addExercises, .removeSlot, .moveSlot, .replaceSlot, .superset, .unsuperset, .updateSlot,
-         .setWeekDay, .setSetting, .toggleFavourite, .deleteWorkout:
+         .setWeekDay, .setSetting, .toggleFavourite, .deleteWorkout,
+         .addWeighIn, .editWeighIn, .removeWeighIn, .restoreWeighIn, .setWeightGoal, .setRateGoal, .setWorkoutBw:
       false
     }
   }
