@@ -183,7 +183,8 @@ import os
          .addWeighIn, .editWeighIn, .removeWeighIn, .restoreWeighIn, .setWeightGoal, .setRateGoal, .setWorkoutBw,
          .programmeNew, .programmeRename, .programmeWeeks, .programmeUseCurrentPlan, .programmeWeek, .programmeCopyWeek,
          .programmeDelete, .programmeStart, .programmePause, .programmeResume, .programmeEnd, .programmeRepeat,
-         .scheduleMode, .rotationSave, .rotationStart, .rotationStop, .rotationRestart:
+         .scheduleMode, .rotationSave, .rotationStart, .rotationStop, .rotationRestart,
+         .challengesSync, .challengesHide, .moduleSet, .modulePreset, .reminderSet:
       false
     }
   }

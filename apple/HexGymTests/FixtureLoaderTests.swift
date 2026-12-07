@@ -1,7 +1,8 @@
 // Os testes dos documentos preparados (os cinco da Task 6 do plano da fase 3, os dois do Início da
-// Task 7, o da issue #161 e os três da Task 1 do plano da fase 5C): os onze abrem no motor de verdade, com
-// o que cada um promete, e o relógio de cada um vai para hoje na carga (FixtureLoader). As leituras dos
-// programas e do rodízio têm o teste delas no PlansTests do HexEngine, no instante de cada documento. O
+// Task 7, o da issue #161, os três da Task 1 do plano da fase 5C e o da Task 2): os doze abrem no motor de
+// verdade, com o que cada um promete, e o relógio de cada um vai para hoje na carga (FixtureLoader). As
+// leituras dos programas, do rodízio e dos desafios têm o teste delas no PlansTests e no MotivationTests
+// do HexEngine, no instante de cada documento. O
 // último é o do -HexGymRestSeconds da Task 9 (issue #138).
 // O segundo roda sete dias seguidos, um de cada dia da semana, porque o print pode sair em qualquer um.
 
@@ -22,11 +23,11 @@ import Testing
     return f.string(from: date)
   }
 
-  @Test func theElevenDocumentsOpenInTheEngine() async throws {
+  @Test func theTwelveDocumentsOpenInTheEngine() async throws {
     let engine = HexEngine(language: "pt-BR")
     _ = try await engine.load()
     let now = Date.now
-    #expect(FixtureDocuments.names.count == 11)
+    #expect(FixtureDocuments.names.count == 12)
     for name in FixtureDocuments.names {
       let data = try FixtureLoader.document(named: name, now: now)
       let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any], "\(name)")
@@ -92,6 +93,12 @@ import Testing
         for key in ["programmes", "programme", "rotation", "queue", "challenges", "modules", "reminder", "coach", "lang", "chaveDoFuturo"] {
           #expect(object[key] != nil, "\(key)"); #expect(back[key] != nil, "\(key)")
         }
+      case "desafios-do-mes":
+        // O semana-ppl com os desafios de outubro e de novembro guardados, que a carga não muda.
+        #expect(workout == nil); #expect(home.total == 12)
+        let months = try #require(object["challenges"] as? [String: Any])
+        #expect(Set(months.keys) == ["2026-10", "2026-11"])
+        #expect((months["2026-11"] as? [String: Any])?["done"] as? [String] == ["weighins"])
       default:
         Issue.record("documento sem conferência: \(name)")
       }

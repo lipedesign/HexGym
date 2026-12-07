@@ -8,8 +8,8 @@
 //   node scripts/hexgym/engine-load.mjs --lang de-CH       # com o pacote de outro idioma (pt-BR sem ele)
 //   HEXGYM_LOAD_SLACK=2 node scripts/hexgym/engine-load.mjs   # as duas metas vezes 2, como na CI
 //
-// O histórico é montado no Node, com padHistory(buildDemoState(), total), e um programa andando por
-// cima (withProgramme). Depois vêm cinco rodadas do jsc --useJIT=false, um processo novo em cada, com o
+// O histórico é montado no Node, com padHistory(buildDemoState(), total), um programa andando por
+// cima (withProgramme) e o lembrete ligado, com o empurrão (LOAD_REMINDER). Depois vêm cinco rodadas do jsc --useJIT=false, um processo novo em cada, com o
 // script do motor descomprimido (o jsc não descomprime) num arquivo temporário, que sai no fim, e os
 // dois pacotes de idioma que o load() do Swift carrega (o en e o do idioma, de Resources/langs), também
 // descomprimidos. Cada rodada mede com o preciseTime() do jsc:
@@ -39,6 +39,11 @@
 //                    programa andando (withProgramme);
 //   rodízio          o HexEngine.rotation(now), o rodízio que o programa escreveu, com a passada dele
 //                    andando, que confere os treinos do histórico (queueView);
+//   desafios         o HexEngine.challenges(now), os três desafios do mês (motivation.js, Task 2 do
+//                    plano da fase 5C), que leem o histórico inteiro (o nível dos três meses de antes e
+//                    o primeiro dia de cada exercício);
+//   lembrete         o HexEngine.reminderPlan(now, 14), as notificações do lembrete e do empurrão dos
+//                    próximos 14 dias, com o rodízio do programa decidindo cada dia;
 //   structuredClone  se a cópia de um objeto com Date, Map, Set e referência circular é igual ao
 //                    original e não é o mesmo objeto.
 // A tabela usa a mediana das cinco rodadas em cada tempo, e o structuredClone precisa dar certo nas
@@ -48,7 +53,7 @@
 // 2, escolha recomendada, com a delegação do Lipe de 03/11/2026, tiradas do toque de 100 ms): o
 // catálogo até 400 ms e a busca até 100 ms, a primeira e a de depois do restore (Task 5), e as duas
 // também ao reabrir com outros apelidos (Task 9). As das leituras dos programas e do rodízio (Task 1 do
-// plano da fase 5C, seção 8.13): até 30 ms cada uma. Fora delas, o script sai com 1. A descompressão
+// plano da fase 5C, seção 8.13) e as dos desafios e do lembrete (Task 2): até 30 ms cada uma. Fora delas, o script sai com 1. A descompressão
 // dos pacotes, que no app é do Swift, fica fora da medida do jsc.
 //
 // Chamado pelo scripts/hexgym/check.mjs, na parte load, ele grava no arquivo que o check.mjs passa
@@ -88,7 +93,10 @@ const SEARCH_MS = 100
 const PLANS_MS = 30
 // A busca da medida: o nome do supino em pt-BR, que o founder procura.
 const QUERY = 'supino'
-const METAS = ['evaluate + idioma + restore', 'tick', 'catálogo', 'busca', 'busca depois do restore', 'reabrir com outros apelidos', 'programas', 'rodízio', 'structuredClone']
+const METAS = ['evaluate + idioma + restore', 'tick', 'catálogo', 'busca', 'busca depois do restore', 'reabrir com outros apelidos', 'programas', 'rodízio',
+  'desafios', 'lembrete', 'structuredClone']
+// Os dias da agenda do lembrete medida, os 14 que o app agenda (escolha 7 do plano da fase 5C).
+const REMINDER_DAYS = 14
 // A variável em que o check.mjs passa o arquivo da conta (o COUNT_FILE de lá).
 const COUNT_FILE = 'HEXGYM_CHECK_COUNT_FILE'
 
@@ -145,6 +153,10 @@ export function padHistory(S, total) {
 // O id do programa que o withProgramme põe para andar.
 export const LOAD_PROGRAMME = 'programa-da-carga'
 
+// O lembrete do documento medido: ligado às 18:00, com o empurrão, para o reminderPlan montar as duas
+// notificações de cada dia.
+export const LOAD_REMINDER = { on: true, time: '18:00', tz: null, nudge: true, tone: 'friendly' }
+
 // O estado com um programa andando, para as leituras dos programas e do rodízio: oito semanas sobre
 // todas as rotinas num rodízio com um dia de descanso, cada semana com um RPE e um %1RM para cada
 // exercício delas, a última de descarga, começado duas semanas antes de now, pelo saveProgramme e o
@@ -184,6 +196,8 @@ export function overBudget(results, slack = 1) {
   }
   if (!(results.programmes <= PLANS_MS * slack)) over.push(`programas: ${round(results.programmes)} ms (meta ${round(PLANS_MS * slack)})`)
   if (!(results.rotation <= PLANS_MS * slack)) over.push(`rodízio: ${round(results.rotation)} ms (meta ${round(PLANS_MS * slack)})`)
+  if (!(results.challenges <= PLANS_MS * slack)) over.push(`desafios: ${round(results.challenges)} ms (meta ${round(PLANS_MS * slack)})`)
+  if (!(results.reminderPlan <= PLANS_MS * slack)) over.push(`lembrete: ${round(results.reminderPlan)} ms (meta ${round(PLANS_MS * slack)})`)
   if (results.structuredClone !== true) over.push('structuredClone diferente no JavaScriptCore')
   return over
 }
@@ -198,7 +212,7 @@ const median = xs => {
 // chama com os caminhos do script e do documento, o número de séries, os caminhos dos dois pacotes de
 // idioma (o do idioma vazio para o inglês), o idioma e o texto da busca. Por isso ela só usa o que tem dentro dela e o
 // que o jsc oferece (load, readFile, preciseTime, print e printErr).
-function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, programmeId) {
+function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, programmeId, reminderDays) {
   // O jsc não tem console; o app terá o do Swift (Task 7). Aqui ele vai para o stderr, e a saída
   // fica só com o JSON do fim.
   const say = (...a) => printErr(a.map(String).join(' '))
@@ -311,6 +325,16 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, progr
   const rotation = ms(t, preciseTime())
   if (loop.mode !== 'rotation' || !loop.running) throw new Error(`o rodízio do programa devia estar andando: ${JSON.stringify(loop)}`)
 
+  // As leituras dos desafios do mês e da agenda do lembrete, a primeira de cada uma no contexto.
+  t = preciseTime()
+  const month = JSON.parse(HexEngine.challenges(Date.now()))
+  const challenges = ms(t, preciseTime())
+  if (month.items.length !== 3) throw new Error(`os desafios do mês deviam ser três: ${JSON.stringify(month)}`)
+  t = preciseTime()
+  const plan = JSON.parse(HexEngine.reminderPlan(Date.now(), reminderDays))
+  const reminderPlan = ms(t, preciseTime())
+  if (!plan.reminder.on || !plan.slots.length) throw new Error(`a agenda do lembrete devia ter notificações: ${JSON.stringify(plan.reminder)}`)
+
   // Igual peça por peça, sem dividir nenhum objeto com o original e com a volta no lugar: cada
   // objeto do original corresponde a um só da cópia.
   const original = { n: 1, d: new Date(5), m: new Map([[1, { y: 2 }]]), s: new Set([1, 'dois']), list: [1, [2]] }
@@ -334,7 +358,7 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, progr
 
   print(JSON.stringify({
     evaluate, language, restore, tick: median(times), reads: median(reads), fatigue, catalogue, search, searchAfterRestore, catalogueAfterAliases, searchAfterAliases,
-    programmes, rotation, structuredClone: same(original, copy),
+    programmes, rotation, challenges, reminderPlan, structuredClone: same(original, copy),
     workouts: S.workouts.length, ticks: times.length, listed, found,
   }))
 }
@@ -342,7 +366,7 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, progr
 // Uma rodada: um processo novo do jsc, sem JIT. Devolve o que ela mediu; um jsc que falha, ou uma
 // medição que não veio inteira, lança o erro.
 function runJsc(jsc, files) {
-  const r = spawnSync(jsc, ['--useJIT=false', files.measure, '--', files.engine, files.doc, String(TICKS), files.en, files.lang, files.tag, QUERY, LOAD_PROGRAMME], {
+  const r = spawnSync(jsc, ['--useJIT=false', files.measure, '--', files.engine, files.doc, String(TICKS), files.en, files.lang, files.tag, QUERY, LOAD_PROGRAMME, String(REMINDER_DAYS)], {
     encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 120000,
   })
   if (r.error) throw new Error(`não deu para rodar o jsc: ${r.error.message}`)
@@ -356,7 +380,7 @@ function runJsc(jsc, files) {
   } catch {
     throw new Error(`o jsc não deu o JSON da medição:\n${said}`)
   }
-  for (const k of ['evaluate', 'language', 'restore', 'tick', 'reads', 'fatigue', 'catalogue', 'search', 'searchAfterRestore', 'catalogueAfterAliases', 'searchAfterAliases', 'programmes', 'rotation']) {
+  for (const k of ['evaluate', 'language', 'restore', 'tick', 'reads', 'fatigue', 'catalogue', 'search', 'searchAfterRestore', 'catalogueAfterAliases', 'searchAfterAliases', 'programmes', 'rotation', 'challenges', 'reminderPlan']) {
     if (!Number.isFinite(out[k])) throw new Error(`a medição do jsc veio sem ${k}: ${line}`)
   }
   if (typeof out.structuredClone !== 'boolean' || out.ticks !== TICKS) throw new Error(`a medição do jsc veio incompleta: ${line}`)
@@ -383,6 +407,8 @@ function table(results, runs, { total, slack, tag }) {
     [`busca ("${QUERY}", logo depois desse catálogo)`, ms(results.searchAfterAliases), each('searchAfterAliases'), meta(SEARCH_MS)],
     ['programas (a lista, com um programa andando)', ms(results.programmes), each('programmes'), meta(PLANS_MS)],
     ['rodízio (o do programa, com a passada andando)', ms(results.rotation), each('rotation'), meta(PLANS_MS)],
+    ['desafios (os três do mês, sobre o histórico inteiro)', ms(results.challenges), each('challenges'), meta(PLANS_MS)],
+    [`lembrete (a agenda de ${REMINDER_DAYS} dias, com o empurrão)`, ms(results.reminderPlan), each('reminderPlan'), meta(PLANS_MS)],
     ['structuredClone', results.structuredClone ? 'igual nas 5' : 'diferente', runs.map(r => (r.structuredClone ? 'igual' : 'diferente')).join(', '), 'igual'],
   ]
   return [
@@ -453,8 +479,8 @@ export async function main(argv = [], { jsc = JSC, env = process.env } = {}) {
     const unpacked = lang => zlib.inflateRawSync(fs.readFileSync(path.join(ROOT, LANGS_DIR, packs[lang].file)))
     fs.writeFileSync(files.en, unpacked('en'))
     if (files.lang) fs.writeFileSync(files.lang, unpacked(tag))
-    fs.writeFileSync(files.doc, JSON.stringify(withProgramme(padHistory(buildDemoState(), total))))
-    fs.writeFileSync(files.measure, `${measure.toString()}\nmeasure(arguments[0], arguments[1], Number(arguments[2]), arguments[3], arguments[4], arguments[5], arguments[6], arguments[7])\n`)
+    fs.writeFileSync(files.doc, JSON.stringify({ ...withProgramme(padHistory(buildDemoState(), total)), reminder: LOAD_REMINDER }))
+    fs.writeFileSync(files.measure, `${measure.toString()}\nmeasure(arguments[0], arguments[1], Number(arguments[2]), arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], Number(arguments[8]))\n`)
     const runs = []
     for (let i = 0; i < RUNS; i++) runs.push(runJsc(jsc, files))
     const bad = runs.find(r => r.workouts !== total)
@@ -473,6 +499,8 @@ export async function main(argv = [], { jsc = JSC, env = process.env } = {}) {
       searchAfterAliases: median(runs.map(r => r.searchAfterAliases)),
       programmes: median(runs.map(r => r.programmes)),
       rotation: median(runs.map(r => r.rotation)),
+      challenges: median(runs.map(r => r.challenges)),
+      reminderPlan: median(runs.map(r => r.reminderPlan)),
       listed: runs[0].listed,
       structuredClone: runs.every(r => r.structuredClone),
     }
