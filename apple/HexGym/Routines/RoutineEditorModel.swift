@@ -372,15 +372,28 @@ nonisolated struct SlotDraft: Equatable, Sendable {
     return kept
   }
 
-  // O addStep do openGym (lib/progression.js): de uma carga na grade do increment, a soma volta para a
-  // grade; fora dela, o passo só soma. Arredondado a 0,1, nunca abaixo de 0. O Math.round do JS é o
-  // (x + 0,5) para baixo.
+  // O addStep do openGym (lib/progression.js, como no 1.4.6): de uma carga na grade do increment (a
+  // menos de 0,1, ou de um quarto de um increment menor que 0,4), a soma volta para a grade; fora dela,
+  // o passo só soma. Arredondado nas casas do passo (o stepPlaces: de 1 a 3), nunca abaixo de 0. O
+  // Math.round do JS é o (x + 0,5) para baixo, e o String(número) do JS e o description do Swift dão o
+  // mesmo texto mais curto, que o stepPlaces conta.
   static func addStep(_ value: Double, _ step: Double, _ increment: Double) -> Double {
     func round(_ x: Double) -> Double { (x + 0.5).rounded(.down) }
-    func round1(_ x: Double) -> Double { round(x * 10) / 10 }
-    let onGrid = increment > 0 && abs(value - round(value / increment) * increment) <= 0.1
+    func stepPlaces(_ step: Double) -> Int {
+      let text = "\(step)"
+      guard let dot = text.firstIndex(of: "."), !text.lowercased().contains("e") else { return 1 }
+      return min(3, max(1, text.distance(from: dot, to: text.endIndex) - 1))
+    }
+    func roundToStep(_ x: Double, _ step: Double) -> Double {
+      let p = pow(10, Double(stepPlaces(step)))
+      return round(x * p) / p + 0
+    }
+    func snapWeight(_ x: Double, _ step: Double) -> Double {
+      step > 0 ? roundToStep(round(x / step) * step, step) : round(x * 10) / 10
+    }
+    let onGrid = increment > 0 && abs(value - round(value / increment) * increment) <= min(0.1, increment / 4) + 1e-9
     let next = value + step
-    return max(0, onGrid ? round1(round(next / increment) * increment) : round1(next))
+    return max(0, onGrid ? snapWeight(next, increment) : roundToStep(next, abs(step) != 0 ? abs(step) : increment))
   }
 
   private static func clamp(_ value: Int, _ range: ClosedRange<Int>) -> Int {

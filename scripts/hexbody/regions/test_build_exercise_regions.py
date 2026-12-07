@@ -236,9 +236,11 @@ class LowerAbs(unittest.TestCase):
                 self.assertIn('upperAbs', p | s, f'{id_} {v["name"]}: o abdômen baixo sozinho no secundário')
 
     def test_hip_flexion_keeps_the_lower_abs_with_the_upper(self):
-        p, s = regions('2770')                       # hip flexion, com "lower abs" no texto
-        self.assertEqual(p, set(B.G['quadriceps']))
-        self.assertEqual(s, {'upperAbs', 'lowerAbs', 'hipFlexors'})
+        # hip flexion, com "lower abs" no texto. Desde o openGym 1.4.5 o alvo é "hip flexors", e os
+        # quadríceps vão para o secundário.
+        p, s = regions('2770')
+        self.assertEqual(p, {'hipFlexors'})
+        self.assertEqual(s, set(B.G['quadriceps']) | {'upperAbs', 'lowerAbs'})
 
 
 class CatalogueFixes(unittest.TestCase):
@@ -252,11 +254,20 @@ class CatalogueFixes(unittest.TestCase):
                 self.assertIn(field, exercises[id_], f'{id_}: {field}')
 
     def test_flutter_kicks_are_abs_like_the_other_versions(self):
-        # flutter kicks: o catálogo diz "glutes" no alvo, mas a descrição fala do abdômen baixo e dos
-        # flexores do quadril, e as outras versões (1179 e 1244) têm o alvo "abs".
-        self.assertEqual(regions('0459'), ({'upperAbs', 'lowerAbs'}, {'hipFlexors'}))
-        self.assertEqual(regions('0459'), regions('1179'))
-        self.assertEqual(regions('0459'), regions('1244'))
+        # flutter kicks: o catálogo dizia "glutes" no alvo, e o openGym 1.4.5 o trocou por "abs", como
+        # nas outras versões (1179 e 1244). O glúteo ficou no secundário dele.
+        self.assertNotIn('0459', B.CATALOGUE_FIXES)
+        self.assertEqual(regions('0459'), ({'upperAbs', 'lowerAbs'}, {'hipFlexors', 'gluteal'}))
+        self.assertEqual(regions('0459')[0], regions('1179')[0])
+        self.assertEqual(regions('0459')[0], regions('1244')[0])
+
+    def test_the_fixes_put_back_what_the_description_says(self):
+        # O openGym 1.4.5 trocou o alvo destes dois contra a descrição do próprio catálogo.
+        exercises, _ = B.load_catalogue()
+        self.assertEqual(exercises['1851']['target'], 'front delts')   # se o openGym voltar atrás,
+        self.assertEqual(exercises['9509']['target'], 'shins')         # a correção sai daqui
+        self.assertEqual(regions('1851')[0], {'upperChest'})            # incline push press
+        self.assertEqual(regions('9509')[0], {'soleus'})                # lever sitting toe raise
 
     def test_build_returns_the_fixed_catalogue(self):
         # O --report lê os exercícios que o build devolve: o 0459 sai lá com o alvo corrigido.

@@ -27,7 +27,7 @@ Two layers:
 Keep the bullet list below current when adding records.
 
 ### ADRs
-(none yet — bootstrap seeds the folders + templates)
+- [ADR 0001: Um id próprio para cada exercício da rotina](adr/0001-id-do-exercicio-da-rotina.md) (proposed, #125)
 
 ### Notes
 - [2026-11-01: o relentless no Git Flow do HexGym](notes/2026-11-01-relentless-no-git-flow.md)
