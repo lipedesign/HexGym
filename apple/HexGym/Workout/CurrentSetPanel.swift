@@ -130,7 +130,8 @@ private struct SecondsStepper: View {
 }
 
 // O fundo do painel fixo: o preto da tela, e em cima dele uma passagem de 24 pt do transparente ao preto,
-// para o que rola por baixo sumir sem uma linha dura. O painel do descanso (RestPanel) usa o mesmo.
+// para o que rola por baixo sumir sem uma linha dura. O painel do descanso (RestPanel) e o "Pronto" do
+// resumo do fim do treino (FinishSummaryView) usam o mesmo.
 struct PanelBackground: View {
   var body: some View {
     Color.black

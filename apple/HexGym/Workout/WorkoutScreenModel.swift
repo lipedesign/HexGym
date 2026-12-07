@@ -414,9 +414,15 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
   private(set) var selection: WorkoutRef?
   // O descanso de agora (Task 9): enquanto há um, o painel do descanso toma o lugar do da série atual.
   private(set) var rest: RestPanelModel?
+  // O fim do treino (Task 11): a pergunta do "Terminar" que está na tela; o finish mandado e ainda não
+  // aplicado; e o resumo, que toma o lugar da tela do treino até o "Pronto".
+  var question: FinishQuestion?
+  private(set) var finishing = false
+  private(set) var summary: FinishModel?
 
   @ObservationIgnored let text: WorkoutText
   @ObservationIgnored let restText: RestText
+  @ObservationIgnored let finishText: FinishText
   // O fim da pausa de trocar de lado, que some sozinha nele.
   @ObservationIgnored private var restEnd: Task<Void, Never>?
   @ObservationIgnored let session: WorkoutSession
@@ -435,6 +441,7 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
     engine = app.engine
     text = WorkoutText(locale: locale)
     restText = RestText(locale: locale)
+    finishText = FinishText(locale: locale)
     watch()
     rebuild()
     // O idioma dos nomes, o do motor, lido uma vez.
@@ -452,6 +459,52 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
     await loading?.value
     await last?.value
     rebuild()
+  }
+
+  // A tela do treino fica aberta enquanto o finish é aplicado e o resumo está na tela, mesmo sem treino.
+  var holdsCover: Bool { finishing || summary != nil }
+
+  // O "Terminar" (Task 11): depois das ações já mandadas (a última série tocada antes dele conta), a
+  // pergunta pelas contas do treino, ou o fim na hora, sem série por fazer.
+  @discardableResult func requestFinish() -> Task<Void, Never> {
+    let previous = last
+    return Task { [weak self] in
+      await previous?.value
+      guard let self, let workout = session.workout else { return }
+      if let question = FinishModel.question(workout) {
+        self.question = question
+      } else {
+        await finish().value
+      }
+    }
+  }
+
+  // Termina o treino: o motor grava no histórico (também vazio, sem série feita, como o "Finish anyway" do
+  // openGym) e devolve o resumo, que entra no lugar da tela do treino.
+  @discardableResult func finish() -> Task<Void, Never> {
+    question = nil
+    guard !finishing, let id = session.workout?.id else { return Task {} }
+    finishing = true
+    let sent = send(.finish) { [weak self] in
+      guard let self, let finished = session.lastFinish, finished.id == id else { return }
+      summary = FinishModel(summary: finished, text: finishText, language: language)
+    }
+    return Task { [weak self] in
+      await sent.value
+      guard let self else { return }
+      finishing = false
+      rebuild()
+    }
+  }
+
+  // O "Descartar" do alerta: o treino sai sem ir para o histórico, e a tela fecha.
+  @discardableResult func discard() -> Task<Void, Never> {
+    send(.discard)
+  }
+
+  // O "Pronto" fechou a tela: o resumo sai.
+  func clearSummary() {
+    summary = nil
   }
 
   // O "Registrar série": marca a série do painel e, quando ela era a tocada, o painel volta à série que o
@@ -542,6 +595,8 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
 
   private func rebuild(now: Date = .now) {
     guard let workout = session.workout else {
+      // Enquanto o finish é aplicado, a tela do treino fica como estava, até o resumo entrar.
+      if finishing { return }
       model = nil
       selection = nil
       workoutID = nil

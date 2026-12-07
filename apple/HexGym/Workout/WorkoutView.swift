@@ -15,7 +15,9 @@
 // O tempo conta num TimelineView de 1 s a partir do começo, sem ler o motor a cada tique (seção 8.13). O
 // háptico de cada efeito do motor (o setLogged, ao marcar a série) toca pelo hapticTick do WorkoutSession.
 //
-// Até a Task 11, o "Terminar" só fecha a tela, como o "Minimizar"; o painel do descanso (RestPanel, Task 9)
+// O "Terminar" (Task 11) pergunta pelo FinishModel (nenhuma série feita, ou séries por fazer) e termina o
+// treino; o resumo (FinishSummaryView) entra no lugar desta tela, no mesmo fullScreenCover. O "Descartar
+// treino" fica no Menu da barra, com o alerta destrutivo da Apple. O painel do descanso (RestPanel, Task 9)
 // entra no lugar do CurrentSetPanel enquanto há descanso, e os menus de mudar o treino (Task 10) entram nos
 // cartões e na barra.
 //
@@ -93,6 +95,13 @@ struct WorkoutZoomSource: ViewModifier {
 
   func close(reduceMotion: Bool) {
     withTransaction(StartWorkoutTransition.transaction(reduceMotion: reduceMotion)) { isPresented = false }
+  }
+
+  // O "Pronto" do resumo (Task 11): a tela fecha de volta para o Início, que o RootView põe na frente, e
+  // o zoom volta para o botão principal de lá, de onde quer que o treino tenha começado.
+  func closeSummary(reduceMotion: Bool) {
+    source = .home
+    close(reduceMotion: reduceMotion)
   }
 
   // Começa o treino das rotinas dadas (o treino livre, sem rotina) e abre a tela pelo zoom. O id do treino
@@ -177,8 +186,11 @@ struct WorkoutView: View {
 
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  // O alerta do "Descartar treino".
+  @State private var discarding = false
 
   var body: some View {
+    let text = screen.finishText
     NavigationStack {
       Group {
         if let model = screen.model {
@@ -196,11 +208,34 @@ struct WorkoutView: View {
           .labelStyle(.iconOnly)
         }
         ToolbarItem(placement: .topBarTrailing) {
-          Button("Finish", action: close)
+          Menu {
+            Button(role: .destructive) { discarding = true } label: {
+              Label { Text(verbatim: text.discardWorkout) } icon: { Image(systemName: "trash") }
+            }
+          } label: {
+            Label("More", systemImage: "ellipsis")
+          }
+          .disabled(screen.model == nil || screen.finishing)
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+          Button { screen.requestFinish() } label: { Text(verbatim: text.finish) }
+            .disabled(screen.model == nil || screen.finishing)
         }
       }
       .navigationBarTitleDisplayMode(.inline)
       .containerBackground(.clear, for: .navigation)
+    }
+    // A pergunta do "Terminar": "Continuar treinando" fecha o alerta, e o treino segue.
+    .alert(Text(verbatim: screen.question.map(text.title) ?? ""), isPresented: Binding(
+      get: { screen.question != nil }, set: { if !$0 { screen.question = nil } }), presenting: screen.question) { question in
+      Button { screen.finish() } label: { Text(verbatim: text.confirm(question)) }
+      Button(role: .cancel) { screen.question = nil } label: { Text(verbatim: text.keepTraining) }
+    }
+    .alert(Text(verbatim: text.discardTitle), isPresented: $discarding) {
+      Button(role: .destructive) { screen.discard() } label: { Text(verbatim: text.discard) }
+      Button(role: .cancel) {} label: { Text(verbatim: text.cancel) }
+    } message: {
+      Text(verbatim: text.discardMessage)
     }
     .background { BreathingGlow() }
     .sensoryFeedback(trigger: screen.session.hapticTick) { _, _ in screen.session.haptic?.feedback(on: .phone) }
