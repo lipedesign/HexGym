@@ -34,6 +34,7 @@ struct HistoryView: View {
       .containerBackground(.clear, for: .navigation)
   }
 
+  // Com treinos, a lista; sem nenhum, o estado vazio; antes de ler, o fundo, com o ProgressView por cima.
   @ViewBuilder private var content: some View {
     if let model = screen.model, !model.isEmpty {
       List {
@@ -52,6 +53,18 @@ struct HistoryView: View {
         }
       }
       .scrollContentBackground(.hidden)
+    } else if let model = screen.model {
+      ContentUnavailableView {
+        Label {
+          Text(verbatim: model.emptyTitle)
+        } icon: {
+          Image(systemName: "clock.arrow.circlepath")
+        }
+      } description: {
+        Text(verbatim: model.emptyDetail)
+      }
+    } else {
+      Color.clear
     }
   }
 
@@ -64,17 +77,7 @@ struct HistoryView: View {
         Label("Couldn't open your data.", systemImage: "exclamationmark.triangle")
       }
     case .ready:
-      if let model = screen.model, model.isEmpty {
-        ContentUnavailableView {
-          Label {
-            Text(verbatim: model.emptyTitle)
-          } icon: {
-            Image(systemName: "clock.arrow.circlepath")
-          }
-        } description: {
-          Text(verbatim: model.emptyDetail)
-        }
-      }
+      EmptyView()
     }
   }
 }
@@ -128,12 +131,18 @@ struct RecordStar: View {
 //   -HexGymWorkoutDetail <chave>   abre o detalhe do treino dessa chave (o id, nos documentos preparados:
 //                                  w-2026-11-02-push), por cima da lista
 //   -HexGymWorkoutDelete YES       com o -HexGymWorkoutDetail, o detalhe abre com o alerta de excluir
+//   -HexGymWorkoutDetailScroll cartoes   com o -HexGymWorkoutDetail, o detalhe rolado até o primeiro
+//                                  cartão, para os prints em AX5
 enum HistoryLaunch {
   static var key: String? {
     UserDefaults.standard.string(forKey: "HexGymWorkoutDetail").map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
   }
 
   static var confirmsDelete: Bool { UserDefaults.standard.bool(forKey: "HexGymWorkoutDelete") }
+
+  static var scrollsToCards: Bool {
+    UserDefaults.standard.string(forKey: "HexGymWorkoutDetailScroll") == DetailAnchor.cards.rawValue
+  }
 
   // A pilha da aba Histórico quando o app abre: o detalhe pedido, ou só a lista.
   static var path: [HistoryRoute] { key.map { [HistoryRoute(key: $0)] } ?? [] }

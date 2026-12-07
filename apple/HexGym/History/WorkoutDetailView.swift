@@ -18,16 +18,33 @@ import HexEngine
 import SwiftUI
 
 struct WorkoutDetailView: View {
-  let screen: WorkoutDetailScreen
+  // O estado do detalhe fica com a tela, criado uma vez: o navigationDestination cria um novo a cada vez
+  // que a lista ou o Início se desenham de novo, e a tela seguiria com o primeiro.
+  @State private var screen: WorkoutDetailScreen
 
   @State private var confirming = false
   @State private var ranLaunch = false
   @Environment(\.dismiss) private var dismiss
 
+  init(screen: WorkoutDetailScreen) {
+    _screen = State(initialValue: screen)
+  }
+
   var body: some View {
-    ScrollView {
-      if let model = screen.model {
-        DetailContent(model: model, text: screen.text)
+    ScrollViewReader { proxy in
+      ScrollView {
+        if let model = screen.model {
+          DetailContent(model: model, text: screen.text)
+        }
+      }
+      .onChange(of: screen.phase) { _, phase in
+        // Só para os prints em AX5: a tela rolada até o primeiro cartão (HistoryLaunch).
+        if phase == .ready, HistoryLaunch.scrollsToCards, screen.key == HistoryLaunch.key {
+          Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            proxy.scrollTo(DetailAnchor.cards, anchor: .top)
+          }
+        }
       }
     }
     .overlay { overlay }
@@ -122,6 +139,7 @@ private struct DetailContent: View {
           DetailCard(card: card)
         }
       }
+      .id(DetailAnchor.cards)
     }
     .padding(.horizontal, HexSpacing.m)
     .padding(.top, HexSpacing.xs)
@@ -240,4 +258,9 @@ private struct DetailLine: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(verbatim: line.spoken))
   }
+}
+
+// A parte do detalhe para onde o -HexGymWorkoutDetailScroll rola.
+enum DetailAnchor: String {
+  case cards = "cartoes"
 }
