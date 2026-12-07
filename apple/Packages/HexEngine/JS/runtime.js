@@ -8,6 +8,7 @@ import { freshState, stateFromSaved } from '../../../../frontend/src/lib/state-c
 import { stateJson } from '../../../../frontend/src/lib/state-json.js'
 import * as actions from './actions.js'
 import * as library from './library.js'
+import * as measure from './measure.js'
 import * as motivation from './motivation.js'
 import * as plans from './plans.js'
 import * as session from './session.js'
@@ -18,6 +19,10 @@ import { decodeValue, encodeValue } from './values.js'
 // O idioma das telas, dos nomes e dos passos (language.js), que o load() do Swift chama com os
 // pacotes de Resources/langs. Não muda o documento.
 export { setLanguage } from './language.js'
+
+// A resposta de um fetch do motor, que o Swift entrega pelo id do pedido (host-web.js, issue #26).
+// Fora do JavaScriptCore, sem a ponte, não há pedido esperando, e ela não faz nada.
+export { settleFetch as __settleFetch } from './host-web.js'
 
 // O documento aberto; null antes do primeiro.
 let current = null
@@ -233,6 +238,18 @@ export function weighInBeforeWorkout() {
 
 export function weighInCheck(w) {
   return JSON.stringify(weight.weighInCheck(opened(), { w }))
+}
+
+// As medidas do corpo (measure.js), sem mudar nada: a tela de medidas, com a medida escolhida (a
+// chave, ou null para a do openGym), o intervalo em dias (0 para tudo) e o instante em ms; e a folha
+// de editar a medição de um dia (ou null). As medições, os campos e o measureUnit mudam pelas ações
+// do apply (actions.js).
+export function measurements(key, range, now) {
+  return JSON.stringify(measure.measurements(opened(), { key, range, now }))
+}
+
+export function measurementEntry(d) {
+  return JSON.stringify(measure.measurementEntry(opened(), d))
 }
 
 // O nome de uma função é "<caminho do módulo>#<export>", como "frontend/src/lib/onerm.js#estimate1RM".
