@@ -31,6 +31,14 @@ import { speedUnitOf } from '../../../../frontend/src/lib/speed.js'
 import { DAILY_MODES, addWeighIn, cleanTime, dailyModeOf, defaultTimeFor, editWeighIn, removeWeighIn, restoreWeighIn, settleAll } from '../../../../frontend/src/lib/weigh-ins.js'
 import { rateCorridor } from '../../../../frontend/src/lib/bodyweight.js'
 import { bwMax, dayOfMs, editTimeFor, unitOf, validDay } from './weight.js'
+import {
+  BP_KEY, CUSTOM_MEASUREMENT_UNITS, DEFAULT_MEASUREMENT_KEYS, MEASUREMENT_FIELDS, MEASUREMENT_NOTE_MAX, bpProblem,
+  customMeasurementUnits, emptyMeasurement, fromMeasurementDisplay, inMeasurementRange, lengthUnitOf,
+  measurementEntryHasValues, measurementUnit, measurementValue, normalizeMeasurementEntry, normalizeMeasurementsState,
+  pairKeys, zeroIsReading,
+} from '../../../../frontend/src/lib/measurements.js'
+import { measureView } from './measure.js'
+import { PLAN_ACTIONS } from './plans.js'
 
 // Os limites do slot.update. O openGym não tem teto (o salvar da sheet só faz Math.max(1, ...)):
 // estes são escolha recomendada, com a delegação do Lipe de 03/11/2026. Só um valor novo é
@@ -131,6 +139,9 @@ const SETTINGS = {
   // pesagens nele (o bwDaily, Ajustes, Unidades: 'first', 'avg' ou 'last'). Task 1 da frente B.
   weighIn: v => typeof v === 'boolean',
   bwDaily: v => DAILY_MODES.includes(v),
+  // A unidade das medidas de comprimento (o measureUnit do openGym, "Comprimentos em" da folha das
+  // medidas): 'cm', 'in', ou null para seguir o kg ou lb do peso (lengthUnitOf). Task 2 da frente B.
+  measureUnit: v => v === 'cm' || v === 'in' || v === null,
 }
 
 // O peso do corpo de uma ação, na unidade do perfil: arredondado a 0,1 e conferido como o salvar do
@@ -180,15 +191,63 @@ const readingId = (a, key = 'id') => {
   need(typeof a[key] === 'string' && a[key].length > 0, a.type, `${key} precisa ser um texto não vazio`)
   return a[key]
 }
+// As medidas do corpo (Task 2 da frente B), como a tela de medidas do openGym (views/Measurements.jsx)
+// as grava: cada mudança termina no normalizeMeasurementsState, que deixa uma medição por dia, na
+// ordem dos dias, e passa o nome de agora de cada campo próprio às leituras dele (o update da tela,
+// linha 25). As conferências são lidas da cópia normalizada do documento de antes (measureView).
+//
+// O texto de cada problema da pressão arterial (bpProblem), o toast do salvar da folha
+// (views/Measurements.jsx, linhas 69 a 71).
+const BP_PROBLEM = {
+  pair: 'Blood pressure takes both numbers, like 120 over 80.',
+  order: 'The first number is the higher one, like 120 over 80.',
+  pulse: 'That pulse looks off. Check it again?',
+  range: 'That blood pressure looks off. Check it again?',
+}
+// O nome de um campo próprio, como o add e o rename da folha "Gerenciar medidas"
+// (views/Measurements.jsx, linhas 183 a 201): sem espaço nas pontas, não vazio, até 60 letras (o
+// openGym corta no 60; aqui um nome maior lança), e sem repetir, sem diferença de maiúsculas, outro
+// campo próprio ou o nome em inglês de uma medida do openGym, como lá.
+const CUSTOM_NAME_MAX = 60
+function customName(view, a, id) {
+  const clean = text(a, 'name').trim()
+  need(clean.length > 0, a.type, 'o nome está vazio')
+  need(clean.length <= CUSTOM_NAME_MAX, a.type, `o nome passa de ${CUSTOM_NAME_MAX} letras`)
+  const lower = clean.toLowerCase()
+  const taken = view.customMeasurements.some(c => c.id !== id && c.name.toLowerCase() === lower) ||
+    MEASUREMENT_FIELDS.some(f => f.label.toLowerCase() === lower)
+  need(!taken, a.type, t('A custom measurement with that name already exists.'))
+  return clean
+}
+// O campo próprio com o id pedido, na cópia normalizada, ou o erro.
+function customIn(view, a) {
+  const id = text(a, 'id')
+  const c = view.customMeasurements.find(x => x.id === id)
+  if (!c) fail(a.type, `não existe o campo próprio ${id}`)
+  return c
+}
+// O campo de uma chave do measurement.save: uma medida do openGym, um campo próprio que existe ou,
+// na edição, uma leitura de um campo próprio que não existe mais (a folha do openGym mostra os dois).
+function saveField(view, source, a, key) {
+  const builtin = MEASUREMENT_FIELDS.find(f => f.key === key)
+  if (builtin) return builtin
+  const id = key.startsWith('other:') ? key.slice(6) : null
+  const def = id !== null && view.customMeasurements.find(c => c.id === id)
+  if (def) return { key, label: def.name, group: 'Other', custom: true, ...(def.unit ? { unit: def.unit } : {}) }
+  const orphan = id !== null && source?.other.find(o => o.id === id)
+  if (orphan) return { key, label: orphan.name, group: 'Other', custom: true, unit: orphan.unit }
+  fail(a.type, `não existe a medida ${key}`)
+}
+
 // O que o HexGym nunca grava no documento compartilhado: o tema e a cor ficam no aparelho (seção
 // 8.12), e o idioma segue o do aparelho (escolha 4 do plano).
 const NEVER = new Set(['theme', 'accent', 'lang'])
 
 // Cada ação: o run muda o rascunho s e devolve o result; o prev é o documento de antes, que só se
 // lê (ler o rascunho copia o campo, e o histórico inteiro não precisa ser copiado para nada aqui), e
-// o now é o instante da ação em ms.
-// O after, quando há, completa o result com o documento já carimbado.
-const ACTIONS = {
+// o now é o instante da ação em ms, que as ações dos programas e do rodízio passam ao openGym
+// (plans.js). O after, quando há, completa o result com o documento já carimbado.
+const OWN_ACTIONS = {
   // A rotina nova como a do openGym (views/Plan.jsx, addRoutine), no fim da lista.
   'routine.create': {
     run(s, a) {
@@ -462,6 +521,157 @@ const ACTIONS = {
       s.active.bw = bw
     },
   },
+  // Salvar uma medição, como o salvar da folha do openGym (o save do MeasurementLog,
+  // views/Measurements.jsx, linhas 60 a 106). O d é uma data até hoje; sem from é uma medição nova,
+  // e com from edita a daquele dia, podendo mudar a data. Uma data que já tem outra medição lança com
+  // o texto do openGym. Os values vêm na unidade de mostrar de cada medida, { chave: número ou null };
+  // null tira o campo, e o que não veio fica como estava. A nota null tira a nota, e sem a chave fica a
+  // de antes. O t da medição é o instante da gravação, que ganha a sincronização do dia.
+  'measurement.save': {
+    run(s, a, prev, now) {
+      const view = measureView(prev)
+      const d = a.d
+      need(validDay(d) && d <= dayOfMs(now), a.type, t('Choose a valid date'))
+      const from = a.from ?? null
+      need(from === null || typeof from === 'string', a.type, 'from precisa ser uma data ou null')
+      const source = from === null ? null : view.measurements.find(e => e.d === from)
+      if (from !== null && !source) fail(a.type, `não existe medição em ${from}`)
+      need(d === from || !view.measurements.some(e => e.d === d), a.type, t('That date already has measurements. Edit it instead.'))
+      need(isMap(a.values), a.type, 'values precisa ser um objeto')
+      const fields = Object.keys(a.values).map(key => saveField(view, source, a, key))
+      for (const [key, v] of Object.entries(a.values)) need(v === null || (typeof v === 'number' && Number.isFinite(v)), a.type, `${key} precisa ser um número ou null`)
+
+      // A pressão arterial é uma leitura de dois números: os dois ou nenhum, o de cima maior, e
+      // números que uma pessoa tem (bpProblem). Vale o que fica no dia, o que veio e o que já estava.
+      const bpKept = k => (k in a.values ? a.values[k] : source ? measurementValue(source, k) : null)
+      const why = bpProblem({ sys: bpKept('bpSys'), dia: bpKept('bpDia'), pulse: bpKept('pulse') })
+      if (why) fail(a.type, t(BP_PROBLEM[why]))
+
+      const lengthUnit = lengthUnitOf(prev)
+      const base = source ? normalizeMeasurementEntry(source, view.customMeasurements) : emptyMeasurement(d, view.customMeasurements)
+      base.d = d
+      for (const field of fields) {
+        const raw = a.values[field.key]
+        const shown = measurementUnit(lengthUnit, field)
+        // Zero é campo vazio, menos onde zero é leitura (por cento e sem unidade), e o número fica a
+        // 0,1 na unidade de mostrar, como o NumberField da folha.
+        const value = raw == null || (raw === 0 && !zeroIsReading(shown)) ? null : Math.round(raw * 10) / 10
+        if (shown === '%' && value != null && (value < 0 || value > 100)) {
+          fail(a.type, field.key === 'bodyFat' ? t('Body fat must be between 0 and 100%.') : t('{0} must be between 0 and 100%.', field.label))
+        }
+        const stored = value == null ? null : field.key === 'bodyFat' ? value : fromMeasurementDisplay(value, lengthUnit, field)
+        // O openGym guarda null num valor que o valid recusa (um comprimento negativo); aqui ele lança,
+        // como todo valor fora do que a ação aceita.
+        need(value == null || (stored != null && inMeasurementRange(field.key, stored)), a.type, `${field.key} não aceita ${raw}`)
+        if (field.custom) {
+          const item = base.other.find(o => o.id === field.key.slice(6))
+          item.value = stored
+          if (field.unit) item.unit = field.unit
+        } else base[field.key] = stored
+      }
+      if ('note' in a) {
+        need(a.note === null || typeof a.note === 'string', a.type, 'note precisa ser texto ou null')
+        const note = (a.note ?? '').trim()
+        need(note.length <= MEASUREMENT_NOTE_MAX, a.type, `a nota passa de ${MEASUREMENT_NOTE_MAX} letras`)
+        if (note) base.note = note
+        else delete base.note
+      }
+      need(measurementEntryHasValues(base) || !!base.note, a.type, t('Enter at least one measurement'))
+      base.t = now
+      s.measurements = list(s.measurements).filter(e => from === null || e?.d !== from)
+      s.measurements.push(base)
+      normalizeMeasurementsState(s)
+    },
+  },
+  // Apagar a medição de um dia (o remove de views/Measurements.jsx, linha 300). O carimbo do apply
+  // registra a remoção em deleted.measurements, para a sincronização não trazer o dia de volta.
+  'measurement.delete': {
+    run(s, a, prev) {
+      const d = text(a, 'd')
+      need(list(prev.measurements).some(e => isMap(e) && e.d === d), a.type, `não existe medição em ${d}`)
+      s.measurements = list(s.measurements).filter(e => e?.d !== d)
+      normalizeMeasurementsState(s)
+    },
+  },
+  // Ligar e desligar uma medida, como os Switch de "Gerenciar medidas" (views/Measurements.jsx,
+  // linhas 167 a 175 e 217 a 221): uma do openGym em measurementEnabled, o BP_KEY nas três chaves do
+  // par (bpSys, bpDia e pulse) e um campo próprio ("other:<id>") no enabled dele. Uma chave do par
+  // sozinha não muda por aqui, porque o openGym só tem a chave do par. O openGym começa de [] quando o
+  // measurementEnabled é null; aqui o null vira a lista padrão antes, que é o que a folha mostra ligado.
+  'measurementField.set': {
+    run(s, a, prev) {
+      const key = text(a, 'key')
+      need(typeof a.enabled === 'boolean', a.type, 'enabled precisa ser true ou false')
+      const view = measureView(prev)
+      normalizeMeasurementsState(s)
+      if (key.startsWith('other:')) {
+        const id = key.slice(6)
+        need(view.customMeasurements.some(c => c.id === id), a.type, `não existe o campo próprio ${id}`)
+        s.customMeasurements.find(c => c.id === id).enabled = a.enabled
+      } else {
+        const field = MEASUREMENT_FIELDS.find(f => f.key === key)
+        need(key === BP_KEY || (field && !field.pair), a.type, `a medida ${key} não liga por aqui`)
+        const keys = key === BP_KEY ? pairKeys('bp') : [key]
+        const set = new Set(Array.isArray(prev.measurementEnabled) ? s.measurementEnabled : DEFAULT_MEASUREMENT_KEYS)
+        for (const k of keys) { if (a.enabled) set.add(k); else set.delete(k) }
+        s.measurementEnabled = [...set]
+      }
+      normalizeMeasurementsState(s)
+    },
+  },
+  // Um campo próprio novo, ligado, no fim da lista (o add de views/Measurements.jsx, linha 201). O id
+  // vem do Swift, e a unidade é uma das do openGym (CUSTOM_MEASUREMENT_UNITS).
+  'customMeasurement.add': {
+    run(s, a, prev) {
+      const view = measureView(prev)
+      const id = text(a, 'id')
+      need(id.length > 0, a.type, 'id precisa ser um texto não vazio')
+      need(!view.customMeasurements.some(c => c.id === id), a.type, `já existe o campo próprio ${id}`)
+      const name = customName(view, a, null)
+      need(CUSTOM_MEASUREMENT_UNITS.includes(a.unit), a.type, `unit não aceita ${JSON.stringify(a.unit)}`)
+      normalizeMeasurementsState(s)
+      s.customMeasurements.push({ id, name, enabled: true, unit: a.unit })
+      normalizeMeasurementsState(s)
+    },
+  },
+  // O nome novo de um campo próprio (o rename de views/Measurements.jsx, linhas 185 a 194). As
+  // leituras ficam presas ao id, e o normalizeMeasurementsState passa o nome novo a elas. O mesmo nome
+  // não muda nada; vazio ou de outro campo lança.
+  'customMeasurement.rename': {
+    run(s, a, prev) {
+      const view = measureView(prev)
+      const c = customIn(view, a)
+      const name = customName(view, a, c.id)
+      if (name === c.name) return
+      normalizeMeasurementsState(s)
+      s.customMeasurements.find(x => x.id === c.id).name = name
+      normalizeMeasurementsState(s)
+    },
+  },
+  // A unidade de um campo próprio (o setCustomUnit de views/Measurements.jsx, linhas 176 a 179): com
+  // valores gravados, só dentro do mesmo tipo (cm e in, kg e lb), pelo customMeasurementUnits. Os
+  // valores guardados não mudam, e cada leitura guarda a unidade dela.
+  'customMeasurement.setUnit': {
+    run(s, a, prev) {
+      const view = measureView(prev)
+      const c = customIn(view, a)
+      need(customMeasurementUnits(c, view.measurements).includes(a.unit), a.type, `o campo ${c.id} não troca para ${JSON.stringify(a.unit)}`)
+      normalizeMeasurementsState(s)
+      s.customMeasurements.find(x => x.id === c.id).unit = a.unit
+      normalizeMeasurementsState(s)
+    },
+  },
+  // Apagar um campo próprio e os valores dele em todas as medições, como o removeCustom de
+  // views/Measurements.jsx (linhas 157 a 165): sem marca em S.deleted, como lá.
+  'customMeasurement.delete': {
+    run(s, a, prev) {
+      const c = customIn(measureView(prev), a)
+      normalizeMeasurementsState(s)
+      s.customMeasurements = s.customMeasurements.filter(x => x.id !== c.id)
+      for (const e of s.measurements) if (Array.isArray(e.other)) e.other = e.other.filter(o => o.id !== c.id)
+      normalizeMeasurementsState(s)
+    },
+  },
   // O favorito da biblioteca (toggleFav). Um id que não existe mais só pode sair dos favoritos.
   'favourite.toggle': {
     run(s, a, prev) {
@@ -471,6 +681,12 @@ const ACTIONS = {
     },
   },
 }
+
+// As ações do documento: as daqui e as dos programas e do rodízio (PLAN_ACTIONS do plans.js, Task 1
+// do plano da fase 5C), com o mesmo rascunho e o mesmo carimbo. Um tipo nos dois mapas é erro de quem
+// escreveu, e o motor nem carrega.
+for (const type of Object.keys(PLAN_ACTIONS)) if (Object.hasOwn(OWN_ACTIONS, type)) throw new Error(`HexEngine: a ação ${type} está duas vezes`)
+const ACTIONS = { ...OWN_ACTIONS, ...PLAN_ACTIONS }
 
 // Se o rascunho saiu diferente do documento de antes. O campo que a ação nem leu continua o mesmo
 // objeto (draftOf), e só os lidos são comparados pelo texto.
@@ -575,6 +791,8 @@ export function settings(S) {
     // Pesar antes do treino, ligado sem a chave, como o DEF do openGym; e o valor do dia.
     weighIn: S.weighIn !== false,
     bwDaily: dailyModeOf(S),
+    // A unidade das medidas de comprimento, ou null para seguir o kg ou lb do peso (Task 2 da frente B).
+    measureUnit: S.measureUnit === 'cm' || S.measureUnit === 'in' ? S.measureUnit : null,
   }
 }
 
@@ -596,7 +814,7 @@ const sameIds = (a, b) => a.length === b.length && a.every((id, i) => id === b[i
 export function starterPlanChanges(S, planId) {
   if (!starterPlanOptions().some(o => o.id === planId)) return null
   const draft = draftOf(S)
-  ACTIONS['plan.starter'].run(draft.S, { type: 'plan.starter', planId }, S)
+  OWN_ACTIONS['plan.starter'].run(draft.S, { type: 'plan.starter', planId }, S)
   const after = week(draft.done()).days
   return week(S).days.filter((d, i) => d.routineIds.length > 0 && !sameIds(d.routineIds, after[i].routineIds)).map(d => d.day)
 }

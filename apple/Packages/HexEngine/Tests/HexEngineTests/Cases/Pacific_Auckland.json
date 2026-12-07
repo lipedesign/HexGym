@@ -5806,6 +5806,597 @@
       }
     },
     {
+      "name": "série de 30 dias da cintura em volta das trocas de horário, em in",
+      "fn": "frontend/src/lib/measurements.js#measurementSeries",
+      "args": [
+        {
+          "unit": "kg",
+          "measureUnit": "in",
+          "measurements": [
+            {
+              "d": "2026-09-26",
+              "t": 1790366400000,
+              "neck": null,
+              "shoulders": null,
+              "chest": null,
+              "waist": 80.5,
+              "hips": null,
+              "abdomen": null,
+              "upperArmLeft": null,
+              "upperArmRight": null,
+              "forearmLeft": null,
+              "forearmRight": null,
+              "wristLeft": null,
+              "wristRight": null,
+              "thighLeft": null,
+              "thighRight": null,
+              "calfLeft": null,
+              "calfRight": null,
+              "ankleLeft": null,
+              "ankleRight": null,
+              "bodyFat": null,
+              "bpSys": null,
+              "bpDia": null,
+              "pulse": null,
+              "other": []
+            },
+            {
+              "d": "2026-09-27",
+              "t": 1790449200000,
+              "neck": null,
+              "shoulders": null,
+              "chest": null,
+              "waist": 80.2,
+              "hips": null,
+              "abdomen": null,
+              "upperArmLeft": null,
+              "upperArmRight": null,
+              "forearmLeft": null,
+              "forearmRight": null,
+              "wristLeft": null,
+              "wristRight": null,
+              "thighLeft": null,
+              "thighRight": null,
+              "calfLeft": null,
+              "calfRight": null,
+              "ankleLeft": null,
+              "ankleRight": null,
+              "bodyFat": null,
+              "bpSys": null,
+              "bpDia": null,
+              "pulse": null,
+              "other": []
+            },
+            {
+              "d": "2026-10-25",
+              "t": 1792868400000,
+              "neck": null,
+              "shoulders": null,
+              "chest": null,
+              "waist": 79.4,
+              "hips": null,
+              "abdomen": null,
+              "upperArmLeft": null,
+              "upperArmRight": null,
+              "forearmLeft": null,
+              "forearmRight": null,
+              "wristLeft": null,
+              "wristRight": null,
+              "thighLeft": null,
+              "thighRight": null,
+              "calfLeft": null,
+              "calfRight": null,
+              "ankleLeft": null,
+              "ankleRight": null,
+              "bodyFat": null,
+              "bpSys": null,
+              "bpDia": null,
+              "pulse": null,
+              "other": []
+            },
+            {
+              "d": "2026-10-26",
+              "t": 1792954800000,
+              "neck": null,
+              "shoulders": null,
+              "chest": null,
+              "waist": 79.1,
+              "hips": null,
+              "abdomen": null,
+              "upperArmLeft": null,
+              "upperArmRight": null,
+              "forearmLeft": null,
+              "forearmRight": null,
+              "wristLeft": null,
+              "wristRight": null,
+              "thighLeft": null,
+              "thighRight": null,
+              "calfLeft": null,
+              "calfRight": null,
+              "ankleLeft": null,
+              "ankleRight": null,
+              "bodyFat": null,
+              "bpSys": null,
+              "bpDia": null,
+              "pulse": null,
+              "other": []
+            }
+          ],
+          "customMeasurements": []
+        },
+        "waist",
+        30,
+        1793011800000
+      ],
+      "result": {
+        "returned": [
+          {
+            "t": 1790463600000,
+            "d": "2026-09-27",
+            "y": 31.6
+          },
+          {
+            "t": 1792882800000,
+            "d": "2026-10-25",
+            "y": 31.3
+          },
+          {
+            "t": 1792969200000,
+            "d": "2026-10-26",
+            "y": 31.1
+          }
+        ],
+        "args": [
+          {
+            "unit": "kg",
+            "measureUnit": "in",
+            "measurements": [
+              {
+                "d": "2026-09-26",
+                "t": 1790366400000,
+                "neck": null,
+                "shoulders": null,
+                "chest": null,
+                "waist": 80.5,
+                "hips": null,
+                "abdomen": null,
+                "upperArmLeft": null,
+                "upperArmRight": null,
+                "forearmLeft": null,
+                "forearmRight": null,
+                "wristLeft": null,
+                "wristRight": null,
+                "thighLeft": null,
+                "thighRight": null,
+                "calfLeft": null,
+                "calfRight": null,
+                "ankleLeft": null,
+                "ankleRight": null,
+                "bodyFat": null,
+                "bpSys": null,
+                "bpDia": null,
+                "pulse": null,
+                "other": []
+              },
+              {
+                "d": "2026-09-27",
+                "t": 1790449200000,
+                "neck": null,
+                "shoulders": null,
+                "chest": null,
+                "waist": 80.2,
+                "hips": null,
+                "abdomen": null,
+                "upperArmLeft": null,
+                "upperArmRight": null,
+                "forearmLeft": null,
+                "forearmRight": null,
+                "wristLeft": null,
+                "wristRight": null,
+                "thighLeft": null,
+                "thighRight": null,
+                "calfLeft": null,
+                "calfRight": null,
+                "ankleLeft": null,
+                "ankleRight": null,
+                "bodyFat": null,
+                "bpSys": null,
+                "bpDia": null,
+                "pulse": null,
+                "other": []
+              },
+              {
+                "d": "2026-10-25",
+                "t": 1792868400000,
+                "neck": null,
+                "shoulders": null,
+                "chest": null,
+                "waist": 79.4,
+                "hips": null,
+                "abdomen": null,
+                "upperArmLeft": null,
+                "upperArmRight": null,
+                "forearmLeft": null,
+                "forearmRight": null,
+                "wristLeft": null,
+                "wristRight": null,
+                "thighLeft": null,
+                "thighRight": null,
+                "calfLeft": null,
+                "calfRight": null,
+                "ankleLeft": null,
+                "ankleRight": null,
+                "bodyFat": null,
+                "bpSys": null,
+                "bpDia": null,
+                "pulse": null,
+                "other": []
+              },
+              {
+                "d": "2026-10-26",
+                "t": 1792954800000,
+                "neck": null,
+                "shoulders": null,
+                "chest": null,
+                "waist": 79.1,
+                "hips": null,
+                "abdomen": null,
+                "upperArmLeft": null,
+                "upperArmRight": null,
+                "forearmLeft": null,
+                "forearmRight": null,
+                "wristLeft": null,
+                "wristRight": null,
+                "thighLeft": null,
+                "thighRight": null,
+                "calfLeft": null,
+                "calfRight": null,
+                "ankleLeft": null,
+                "ankleRight": null,
+                "bodyFat": null,
+                "bpSys": null,
+                "bpDia": null,
+                "pulse": null,
+                "other": []
+              }
+            ],
+            "customMeasurements": []
+          },
+          "waist",
+          30,
+          1793011800000
+        ]
+      }
+    },
+    {
+      "name": "plan-share: o plano de dois exercícios personalizados com link",
+      "fn": "frontend/src/lib/plan-share.js#buildPlanBundle",
+      "args": [
+        {
+          "unit": "kg",
+          "week": {
+            "1": [
+              "rotina-link"
+            ]
+          },
+          "customEx": [
+            {
+              "id": "custom-remada",
+              "n": "Remada do HexGym",
+              "bp": "back",
+              "custom": true,
+              "url": "youtube.com/watch?v=hex123",
+              "eq": "cable",
+              "primaries": [
+                "lats"
+              ]
+            },
+            {
+              "id": "custom-prancha",
+              "n": "Prancha da Müller",
+              "bp": "waist",
+              "custom": true,
+              "url": "https://Müller.de/prancha?x=1 2#topo"
+            }
+          ],
+          "routines": [
+            {
+              "id": "rotina-link",
+              "name": "Costas e core",
+              "ex": [
+                {
+                  "id": "custom-remada",
+                  "sets": 3,
+                  "reps": 10,
+                  "weight": 40
+                },
+                {
+                  "id": "custom-prancha",
+                  "sets": 2,
+                  "mode": "time"
+                }
+              ]
+            }
+          ]
+        },
+        "Plano com link"
+      ],
+      "ignore": [
+        "returned.exported"
+      ],
+      "result": {
+        "returned": {
+          "opengym_plan": 1,
+          "name": "Plano com link",
+          "unit": "kg",
+          "week": {
+            "1": [
+              "rotina-link"
+            ]
+          },
+          "routines": [
+            {
+              "id": "rotina-link",
+              "name": "Costas e core",
+              "emoji": {
+                "$undefined": true
+              },
+              "ex": [
+                {
+                  "id": "custom-remada",
+                  "sets": 3,
+                  "reps": 10,
+                  "weight": 40
+                },
+                {
+                  "id": "custom-prancha",
+                  "sets": 2,
+                  "mode": "time"
+                }
+              ]
+            }
+          ],
+          "customEx": [
+            {
+              "id": "custom-remada",
+              "n": "Remada do HexGym",
+              "bp": "back",
+              "url": "https://youtube.com/watch?v=hex123",
+              "eq": "cable",
+              "tg": "lats",
+              "primaries": [
+                "lats"
+              ],
+              "muscleGroups": [
+                "lats"
+              ],
+              "mv": 2
+            },
+            {
+              "id": "custom-prancha",
+              "n": "Prancha da Müller",
+              "bp": "waist",
+              "url": "https://xn--mller-kva.de/prancha?x=1%202#topo"
+            }
+          ]
+        },
+        "args": [
+          {
+            "unit": "kg",
+            "week": {
+              "1": [
+                "rotina-link"
+              ]
+            },
+            "customEx": [
+              {
+                "id": "custom-remada",
+                "n": "Remada do HexGym",
+                "bp": "back",
+                "custom": true,
+                "url": "youtube.com/watch?v=hex123",
+                "eq": "cable",
+                "primaries": [
+                  "lats"
+                ]
+              },
+              {
+                "id": "custom-prancha",
+                "n": "Prancha da Müller",
+                "bp": "waist",
+                "custom": true,
+                "url": "https://Müller.de/prancha?x=1 2#topo"
+              }
+            ],
+            "routines": [
+              {
+                "id": "rotina-link",
+                "name": "Costas e core",
+                "ex": [
+                  {
+                    "id": "custom-remada",
+                    "sets": 3,
+                    "reps": 10,
+                    "weight": 40
+                  },
+                  {
+                    "id": "custom-prancha",
+                    "sets": 2,
+                    "mode": "time"
+                  }
+                ]
+              }
+            ]
+          },
+          "Plano com link"
+        ]
+      }
+    },
+    {
+      "name": "plan-share: o arquivo de plano de outra pessoa com os links como ela digitou",
+      "fn": "frontend/src/lib/plan-share.js#parsePlan",
+      "args": [
+        {
+          "opengym_plan": 1,
+          "name": "Plano com link",
+          "unit": "kg",
+          "week": {
+            "1": [
+              "rotina-link"
+            ]
+          },
+          "routines": [
+            {
+              "id": "rotina-link",
+              "name": "Costas e core",
+              "ex": [
+                {
+                  "id": "custom-remada",
+                  "sets": 3,
+                  "reps": 10,
+                  "weight": 40
+                },
+                {
+                  "id": "custom-prancha",
+                  "sets": 2,
+                  "mode": "time"
+                }
+              ]
+            }
+          ],
+          "customEx": [
+            {
+              "id": "custom-remada",
+              "n": "Remada do HexGym",
+              "bp": "back",
+              "custom": true,
+              "url": "youtube.com/watch?v=hex123",
+              "eq": "cable",
+              "primaries": [
+                "lats"
+              ]
+            },
+            {
+              "id": "custom-prancha",
+              "n": "Prancha da Müller",
+              "bp": "waist",
+              "custom": true,
+              "url": "https://Müller.de/prancha?x=1 2#topo"
+            }
+          ]
+        }
+      ],
+      "result": {
+        "returned": {
+          "name": "Plano com link",
+          "routines": [
+            {
+              "id": "rotina-link",
+              "name": "Costas e core",
+              "ex": [
+                {
+                  "id": "custom-remada",
+                  "sets": 3,
+                  "reps": 10,
+                  "weight": 40
+                },
+                {
+                  "id": "custom-prancha",
+                  "sets": 2,
+                  "mode": "time"
+                }
+              ]
+            }
+          ],
+          "week": {
+            "1": [
+              "rotina-link"
+            ]
+          },
+          "exUnit": {},
+          "customEx": [
+            {
+              "id": "custom-remada",
+              "n": "Remada do HexGym",
+              "bp": "back",
+              "custom": true,
+              "url": "youtube.com/watch?v=hex123",
+              "eq": "cable",
+              "primaries": [
+                "lats"
+              ]
+            },
+            {
+              "id": "custom-prancha",
+              "n": "Prancha da Müller",
+              "bp": "waist",
+              "custom": true,
+              "url": "https://Müller.de/prancha?x=1 2#topo"
+            }
+          ],
+          "dropped": 0,
+          "routineCount": 1,
+          "exerciseCount": 2,
+          "scheduledDays": 1,
+          "programmes": [],
+          "unit": "kg",
+          "sourceUnit": "kg",
+          "destinationUnit": "kg"
+        },
+        "args": [
+          {
+            "opengym_plan": 1,
+            "name": "Plano com link",
+            "unit": "kg",
+            "week": {
+              "1": [
+                "rotina-link"
+              ]
+            },
+            "routines": [
+              {
+                "id": "rotina-link",
+                "name": "Costas e core",
+                "ex": [
+                  {
+                    "id": "custom-remada",
+                    "sets": 3,
+                    "reps": 10,
+                    "weight": 40
+                  },
+                  {
+                    "id": "custom-prancha",
+                    "sets": 2,
+                    "mode": "time"
+                  }
+                ]
+              }
+            ],
+            "customEx": [
+              {
+                "id": "custom-remada",
+                "n": "Remada do HexGym",
+                "bp": "back",
+                "custom": true,
+                "url": "youtube.com/watch?v=hex123",
+                "eq": "cable",
+                "primaries": [
+                  "lats"
+                ]
+              },
+              {
+                "id": "custom-prancha",
+                "n": "Prancha da Müller",
+                "bp": "waist",
+                "custom": true,
+                "url": "https://Müller.de/prancha?x=1 2#topo"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "name": "importação do Apple Health com três fusos no texto",
       "fn": "frontend/src/lib/import-csv.js#parseBodyweight",
       "args": [
