@@ -65,6 +65,17 @@
         }
       }
     },
+    "%@ of rest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ de descanso"
+          }
+        }
+      }
+    },
     "%@ on the background" : {
       "localizations" : {
         "pt-BR" : {
@@ -92,6 +103,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plano %@ carregado"
+          }
+        }
+      }
+    },
+    "%@ to switch sides" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ para trocar de lado"
           }
         }
       }
@@ -229,6 +251,17 @@
         }
       }
     },
+    "%lld sets still to go." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda faltam %lld séries."
+          }
+        }
+      }
+    },
     "%lld this week" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -306,6 +339,17 @@
         }
       }
     },
+    "1 set still to go." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda falta 1 série."
+          }
+        }
+      }
+    },
     "1 week streak" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -324,6 +368,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 treino no total"
+          }
+        }
+      }
+    },
+    "15 seconds less" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 segundos a menos"
+          }
+        }
+      }
+    },
+    "15 seconds more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "15 segundos a mais"
           }
         }
       }
@@ -602,6 +668,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supino reto"
+          }
+        }
+      }
+    },
+    "Best estimated 1RM: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melhor 1RM estimado: %@"
           }
         }
       }
@@ -978,6 +1055,17 @@
         }
       }
     },
+    "deload" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "deload"
+          }
+        }
+      }
+    },
     "Description in English" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1005,6 +1093,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Galeria do design system"
+          }
+        }
+      }
+    },
+    "Discard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar"
+          }
+        }
+      }
+    },
+    "Discard this workout?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar este treino?"
+          }
+        }
+      }
+    },
+    "Discard workout" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar treino"
           }
         }
       }
@@ -1233,11 +1354,23 @@
       }
     },
     "Finish" : {
+      "extractionState" : "manual",
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terminar"
+          }
+        }
+      }
+    },
+    "Finish anyway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar mesmo assim"
           }
         }
       }
@@ -1248,6 +1381,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Primeiro dia"
+          }
+        }
+      }
+    },
+    "First time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primeira vez"
           }
         }
       }
@@ -1584,6 +1728,17 @@
         }
       }
     },
+    "Keep training" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar treinando"
+          }
+        }
+      }
+    },
     "Kettlebell" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1602,6 +1757,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quilos (kg)"
+          }
+        }
+      }
+    },
+    "Last time: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Da última vez: %@"
           }
         }
       }
@@ -1634,6 +1800,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pernas"
+          }
+        }
+      }
+    },
+    "less weight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "menos carga"
           }
         }
       }
@@ -1806,6 +1983,17 @@
         }
       }
     },
+    "more weight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mais carga"
+          }
+        }
+      }
+    },
     "Motion and haptics" : {
       "localizations" : {
         "pt-BR" : {
@@ -1878,6 +2066,17 @@
         }
       }
     },
+    "Next time: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na próxima: %@"
+          }
+        }
+      }
+    },
     "No date" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1918,6 +2117,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nenhum filtro ligado"
+          }
+        }
+      }
+    },
+    "No sets done yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhuma série feita ainda."
           }
         }
       }
@@ -2385,6 +2595,17 @@
         }
       }
     },
+    "Rest’s over" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descanso acabou"
+          }
+        }
+      }
+    },
     "Resume" : {
       "localizations" : {
         "pt-BR" : {
@@ -2454,6 +2675,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Corrida"
+          }
+        }
+      }
+    },
+    "same weight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mesma carga"
           }
         }
       }
@@ -2900,6 +3132,17 @@
         }
       }
     },
+    "Switch sides" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trocar de lado"
+          }
+        }
+      }
+    },
     "Target" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2967,6 +3210,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "As regras do app: os exercícios, as rotinas e a progressão."
+          }
+        }
+      }
+    },
+    "The sets you did won’t go into your history." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As séries feitas não vão para o histórico."
           }
         }
       }
@@ -3254,6 +3508,50 @@
         }
       }
     },
+    "Unknown exercise" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exercício desconhecido"
+          }
+        }
+      }
+    },
+    "Up next: %@, set %lld of %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora: %1$@, série %2$lld de %3$lld"
+          }
+        }
+      }
+    },
+    "Up next: %@, set %lld of %lld (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora: %1$@, série %2$lld de %3$lld (%4$@)"
+          }
+        }
+      }
+    },
+    "Up next: %@, warm-up %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora: %1$@, aquecimento %2$lld"
+          }
+        }
+      }
+    },
     "Upper / Lower" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3409,6 +3707,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Treino"
+          }
+        }
+      }
+    },
+    "Workout complete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Treino feito"
           }
         }
       }

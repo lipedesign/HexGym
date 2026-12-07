@@ -28,6 +28,10 @@ import { sameWorkout } from '../../../../frontend/src/lib/workout-date.js'
 import { keyText } from './workouts.js'
 import { setsRepsText, slotText } from './texts.js'
 import { speedUnitOf } from '../../../../frontend/src/lib/speed.js'
+import { DAILY_MODES, addWeighIn, cleanTime, dailyModeOf, defaultTimeFor, editWeighIn, removeWeighIn, restoreWeighIn, settleAll } from '../../../../frontend/src/lib/weigh-ins.js'
+import { rateCorridor } from '../../../../frontend/src/lib/bodyweight.js'
+import { bwMax, dayOfMs, editTimeFor, unitOf, validDay } from './weight.js'
+import { PLAN_ACTIONS } from './plans.js'
 
 // Os limites do slot.update. O openGym não tem teto (o salvar da sheet só faz Math.max(1, ...)):
 // estes são escolha recomendada, com a delegação do Lipe de 03/11/2026. Só um valor novo é
@@ -124,15 +128,68 @@ const SETTINGS = {
   weekStart: v => v === 0 || v === 1,
   restSec: v => Number.isInteger(v) && v >= 0 && v <= REST_MAX,
   effort: v => v === 'none' || v === 'rir' || v === 'rpe',
+  // Pesar antes do treino (o weighIn do openGym, Ajustes, Treino) e o valor do dia quando há várias
+  // pesagens nele (o bwDaily, Ajustes, Unidades: 'first', 'avg' ou 'last'). Task 1 da frente B.
+  weighIn: v => typeof v === 'boolean',
+  bwDaily: v => DAILY_MODES.includes(v),
+}
+
+// O peso do corpo de uma ação, na unidade do perfil: arredondado a 0,1 e conferido como o salvar do
+// BwSheet e do GoalSheet do sheets.jsx (linhas 420 a 422 e 978 a 980): maior que zero e até o bwMax.
+function bodyWeight(S, a, v, key) {
+  need(typeof v === 'number' && Number.isFinite(v), a.type, `${key} precisa ser um número`)
+  const n = Math.round(v * 10) / 10
+  const max = bwMax(unitOf(S))
+  need(n > 0 && n <= max, a.type, `${key} ${v} fora de 0 a ${max}`)
+  return n
+}
+// O dia de uma pesagem: uma data que existe, até hoje, como o salvar do BwSheet (sheets.jsx, linha 423).
+function weighInDay(a, d, now, key = 'd') {
+  need(validDay(d), a.type, `${key} ${JSON.stringify(d)} não é uma data`)
+  need(d <= dayOfMs(now), a.type, `${key} ${d} é depois de hoje`)
+  return d
+}
+// A hora de uma pesagem: "HH:MM" (o cleanTime do weigh-ins.js) ou null, quando o motor escolhe.
+function weighInTime(a, at, key = 'at') {
+  if (at === null) return null
+  const tm = typeof at === 'string' ? cleanTime(at) : null
+  need(tm !== null, a.type, `${key} ${JSON.stringify(at)} não é uma hora HH:MM`)
+  return tm
+}
+// O desfazer que o weighIn.remove devolve (o do removeWeighIn): { d, reading, day }.
+function weighInUndo(a) {
+  const u = a.undo
+  need(isMap(u) && typeof u.d === 'string' && isMap(u.reading) && u.reading.id != null && Number(u.reading.w) > 0 &&
+    (u.day === null || u.day === undefined || (isMap(u.day) && u.day.d === u.d)), a.type, 'o undo não é o do weighIn.remove')
+  return u
+}
+// Uma meta de ritmo como o RateGoalSheet (components/WeightRate.jsx, linhas 48 a 51) grava, com o lo
+// em 0 na de manter. Não exige lo <= hi, como lá. De propósito, recusa o que o rateCorridor ainda
+// aceitaria e o RateGoalSheet nunca manda: um lo ou hi negativo e uma meta sem by.
+function rateGoal(a) {
+  const g = a.rateGoal
+  if (g === null) return null
+  need(isMap(g) && ['lose', 'gain', 'hold'].includes(g.dir), a.type, `rateGoal ${JSON.stringify(g)} não tem um dir lose, gain ou hold`)
+  need(g.by === '%' || g.by === 'w', a.type, `rateGoal.by ${JSON.stringify(g.by)} não é % nem w`)
+  for (const k of ['lo', 'hi']) need(typeof g[k] === 'number' && Number.isFinite(g[k]) && g[k] >= 0, a.type, `rateGoal.${k} precisa ser um número de 0 para cima`)
+  const goal = g.dir === 'hold' ? { dir: g.dir, by: g.by, lo: 0, hi: g.hi } : { dir: g.dir, by: g.by, lo: g.lo, hi: g.hi }
+  need(rateCorridor(goal) !== null, a.type, `rateGoal ${JSON.stringify(g)} não é um corredor`)
+  return goal
+}
+// O id de uma pesagem, que o Swift manda.
+const readingId = (a, key = 'id') => {
+  need(typeof a[key] === 'string' && a[key].length > 0, a.type, `${key} precisa ser um texto não vazio`)
+  return a[key]
 }
 // O que o HexGym nunca grava no documento compartilhado: o tema e a cor ficam no aparelho (seção
 // 8.12), e o idioma segue o do aparelho (escolha 4 do plano).
 const NEVER = new Set(['theme', 'accent', 'lang'])
 
 // Cada ação: o run muda o rascunho s e devolve o result; o prev é o documento de antes, que só se
-// lê (ler o rascunho copia o campo, e o histórico inteiro não precisa ser copiado para nada aqui).
-// O after, quando há, completa o result com o documento já carimbado.
-const ACTIONS = {
+// lê (ler o rascunho copia o campo, e o histórico inteiro não precisa ser copiado para nada aqui), e
+// o now é o instante da ação em ms, que as ações dos programas e do rodízio passam ao openGym
+// (plans.js). O after, quando há, completa o result com o documento já carimbado.
+const OWN_ACTIONS = {
   // A rotina nova como a do openGym (views/Plan.jsx, addRoutine), no fim da lista.
   'routine.create': {
     run(s, a) {
@@ -304,6 +361,9 @@ const ACTIONS = {
       need(Object.hasOwn(SETTINGS, key), a.type, `o ajuste ${key} não muda por aqui`)
       need(SETTINGS[key](a.value), a.type, `${key} não aceita ${JSON.stringify(a.value)}`)
       s[key] = a.value
+      // Trocar o valor do dia refaz o w de cada dia, como os Ajustes do openGym (views/Settings.jsx,
+      // linha 1087: s.bwDaily = v; settleAll(s, v)).
+      if (key === 'bwDaily') settleAll(s, a.value)
     },
     // A unidade não passa pelo rascunho: é o setUnit do store/useStore.js do openGym, que converte
     // todo peso guardado (convertStateUnit) e marca a escolha no unitSet, sem o stampChange; a
@@ -329,6 +389,80 @@ const ACTIONS = {
       s.workouts = s.workouts.filter(x => !sameWorkout(x, target))
     },
   },
+  // As pesagens do dia (Task 1 da frente B), pelas funções do weigh-ins.js do openGym, com o valor do
+  // dia do perfil (dailyModeOf). O carimbo do apply (stampChange) dá a hora da mudança ao dia e às
+  // leituras que ela mexeu, e o stampDeletions marca em deleted.bodyweight o dia que saiu.
+  //
+  // A pesagem nova: o addWeighIn, que no mesmo dia e na mesma hora corrige a que existe. Sem hora, a
+  // do defaultTimeFor (agora para hoje; num dia passado, a da primeira pesagem dele, ou 08:00), antes
+  // do addWeighIn, que guarda a hora como vem. O result traz o id que ficou, o da pesagem corrigida.
+  'weighIn.add': {
+    run(s, a, prev, now) {
+      const w = bodyWeight(prev, a, a.w, 'w')
+      const d = weighInDay(a, a.d, now)
+      const id = readingId(a)
+      const at = weighInTime(a, a.at) ?? defaultTimeFor(prev, d, dayOfMs(now), now)
+      const r = addWeighIn(s, { d, at, w, t: now, id }, dailyModeOf(prev))
+      return { id: r.id }
+    },
+  },
+  // O editWeighIn: a hora, o peso e o dia de uma pesagem. Sem hora, a do salvar do BwSheet.
+  'weighIn.edit': {
+    run(s, a, prev, now) {
+      const d = text(a, 'd'), id = readingId(a)
+      need(isMap(a.to), a.type, 'to precisa ser um objeto { d, at, w }')
+      const w = bodyWeight(prev, a, a.to.w, 'to.w')
+      const to = weighInDay(a, a.to.d, now, 'to.d')
+      const at = weighInTime(a, a.to.at, 'to.at') ?? editTimeFor(to, now)
+      const r = editWeighIn(s, d, id, { d: to, at, w }, now, dailyModeOf(prev))
+      if (!r) fail(a.type, `não existe a pesagem ${id} em ${d}`)
+      return { id: r.id }
+    },
+  },
+  // O removeWeighIn: num dia com outras, a pesagem fica em gone; a última leva o dia. O result traz
+  // o undo, o que o restoreWeighIn precisa para devolver.
+  'weighIn.remove': {
+    run(s, a, prev, now) {
+      const d = text(a, 'd'), id = readingId(a)
+      const undo = removeWeighIn(s, d, id, now, dailyModeOf(prev))
+      if (!undo) fail(a.type, `não existe a pesagem ${id} em ${d}`)
+      return { undo }
+    },
+  },
+  // O restoreWeighIn, com o carimbo de agora, para a pesagem não perder para o próprio gone numa
+  // sincronização. Falso quer dizer que ela já voltou, e nada muda.
+  'weighIn.restore': {
+    run(s, a, prev, now) {
+      restoreWeighIn(s, weighInUndo(a), now, dailyModeOf(prev))
+    },
+  },
+  // A meta de peso (o GoalSheet do sheets.jsx), ou null para tirar.
+  'goal.set': {
+    run(s, a, prev) {
+      need('targetW' in a, a.type, 'falta o targetW')
+      s.targetW = a.targetW === null ? null : bodyWeight(prev, a, a.targetW, 'targetW')
+    },
+  },
+  // O corredor do ritmo semanal (o RateGoalSheet), ou null para tirar.
+  'rateGoal.set': {
+    run(s, a) {
+      need('rateGoal' in a, a.type, 'falta o rateGoal')
+      s.rateGoal = rateGoal(a)
+    },
+  },
+  // O peso do corpo do treino em andamento (S.active.bw), o que a pessoa digitou na folha antes do
+  // treino, ou null com "Pular", como o startFlow do sheets.jsx (linhas 4085 a 4095). O start do
+  // controlador grava o valor do dia, e a tela troca logo depois por este. A edição de um treino salvo
+  // (o editingWorkoutId que o runningOf do session.js olha) não é um treino em andamento.
+  'workoutBw.set': {
+    run(s, a, prev) {
+      const A = prev.active
+      need(isMap(A) && Array.isArray(A.entries) && !A.editingWorkoutId, a.type, 'não há um treino em andamento')
+      need('bw' in a, a.type, 'falta o bw')
+      const bw = a.bw === null ? null : bodyWeight(prev, a, a.bw, 'bw')
+      s.active.bw = bw
+    },
+  },
   // O favorito da biblioteca (toggleFav). Um id que não existe mais só pode sair dos favoritos.
   'favourite.toggle': {
     run(s, a, prev) {
@@ -338,6 +472,12 @@ const ACTIONS = {
     },
   },
 }
+
+// As ações do documento: as daqui e as dos programas e do rodízio (PLAN_ACTIONS do plans.js, Task 1
+// do plano da fase 5C), com o mesmo rascunho e o mesmo carimbo. Um tipo nos dois mapas é erro de quem
+// escreveu, e o motor nem carrega.
+for (const type of Object.keys(PLAN_ACTIONS)) if (Object.hasOwn(OWN_ACTIONS, type)) throw new Error(`HexEngine: a ação ${type} está duas vezes`)
+const ACTIONS = { ...OWN_ACTIONS, ...PLAN_ACTIONS }
 
 // Se o rascunho saiu diferente do documento de antes. O campo que a ação nem leu continua o mesmo
 // objeto (draftOf), e só os lidos são comparados pelo texto.
@@ -360,7 +500,7 @@ export function apply(prev, action, now) {
   const whole = spec.whole?.(prev, action, now)
   if (whole) return whole
   const draft = draftOf(prev)
-  const result = spec.run(draft.S, action, prev) ?? {}
+  const result = spec.run(draft.S, action, prev, now) ?? {}
   const S = draft.done()
   if (!changedFrom(prev, S)) return { doc: prev, changed: false, result }
   // Os carimbos escrevem nesses dois mapas no lugar; um rascunho que não os tocou ainda os divide
@@ -439,6 +579,9 @@ export function settings(S) {
     weekStart: weekStartOf(S),
     restSec: int(S.restSec) ?? 90,
     effort: effortOf(S),
+    // Pesar antes do treino, ligado sem a chave, como o DEF do openGym; e o valor do dia.
+    weighIn: S.weighIn !== false,
+    bwDaily: dailyModeOf(S),
   }
 }
 
@@ -460,7 +603,7 @@ const sameIds = (a, b) => a.length === b.length && a.every((id, i) => id === b[i
 export function starterPlanChanges(S, planId) {
   if (!starterPlanOptions().some(o => o.id === planId)) return null
   const draft = draftOf(S)
-  ACTIONS['plan.starter'].run(draft.S, { type: 'plan.starter', planId }, S)
+  OWN_ACTIONS['plan.starter'].run(draft.S, { type: 'plan.starter', planId }, S)
   const after = week(draft.done()).days
   return week(S).days.filter((d, i) => d.routineIds.length > 0 && !sameIds(d.routineIds, after[i].routineIds)).map(d => d.day)
 }

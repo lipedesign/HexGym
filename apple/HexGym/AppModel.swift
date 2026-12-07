@@ -85,7 +85,8 @@ import os
 
   private static let logger = Logger(subsystem: "app.hexgym", category: "app")
 
-  // O aviso do descanso e a Live Activity que não fazem nada são os do app até as Tasks 9 e 13.
+  // O aviso do descanso e a Live Activity que não fazem nada: os dos testes, e a Live Activity do app até
+  // a Task 13. O app passa o SystemRestAlerts pelo live(alerts:) (Task 9).
   init(engine: HexEngine, store: DocumentStore?,
        alerts: any RestAlerts = SilentRestAlerts(), activity: any WorkoutActivityControlling = SilentWorkoutActivity(),
        routineList: RoutineList? = nil) {
@@ -174,10 +175,15 @@ import os
   // ação nova precisa dizer se muda a lista.
   static func changesRoutineList(_ action: EngineAction) -> Bool {
     switch action {
-    case .createRoutine, .renameRoutine, .duplicateRoutine, .moveRoutine, .deleteRoutine, .restoreRoutine, .loadStarterPlan:
+    case .createRoutine, .renameRoutine, .duplicateRoutine, .moveRoutine, .deleteRoutine, .restoreRoutine, .loadStarterPlan,
+         .programmeStarter:
       true
     case .setRoutineGlyph, .addExercises, .removeSlot, .moveSlot, .replaceSlot, .superset, .unsuperset, .updateSlot,
-         .setWeekDay, .setSetting, .toggleFavourite, .deleteWorkout:
+         .setWeekDay, .setSetting, .toggleFavourite, .deleteWorkout,
+         .addWeighIn, .editWeighIn, .removeWeighIn, .restoreWeighIn, .setWeightGoal, .setRateGoal, .setWorkoutBw,
+         .programmeNew, .programmeRename, .programmeWeeks, .programmeUseCurrentPlan, .programmeWeek, .programmeCopyWeek,
+         .programmeDelete, .programmeStart, .programmePause, .programmeResume, .programmeEnd, .programmeRepeat,
+         .scheduleMode, .rotationSave, .rotationStart, .rotationStop, .rotationRestart:
       false
     }
   }
@@ -253,15 +259,17 @@ import os
   }
 
   // O app de verdade: o documento na pasta do App Group. Quando ela não abre, o store é nil, e o
-  // appGroupDirectory já disse no log por quê.
-  static func live() -> AppModel {
+  // appGroupDirectory já disse no log por quê. O alerts é o aviso do descanso que o app usa (o
+  // SystemRestAlerts, que o HexGymApp passa, Task 9).
+  static func live(alerts: any RestAlerts = SilentRestAlerts()) -> AppModel {
     #if DEBUG
     if let fixture = FixtureLoader.requested() {
-      return AppModel(engine: HexEngine(), store: FixtureLoader.store(named: fixture))
+      return AppModel(engine: HexEngine(), store: FixtureLoader.store(named: fixture), alerts: alerts)
     }
     #endif
     let store = (try? DocumentStore.appGroupDirectory()).map { DocumentStore(directory: $0) }
-    return AppModel(engine: HexEngine(), store: store, routineList: store == nil ? nil : RoutineList.appGroup())
+    return AppModel(engine: HexEngine(), store: store, alerts: alerts,
+                    routineList: store == nil ? nil : RoutineList.appGroup())
   }
 
   // O erro vai para o log e para o state. O tipo do erro fica público no log; o detalhe, privado,

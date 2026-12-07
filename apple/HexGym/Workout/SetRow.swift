@@ -127,12 +127,21 @@ struct SideTag: View {
 
 // A marca de feita: o círculo, cheio com o visto quando a série está feita, num alvo de 44 pt. Para o
 // VoiceOver, é a alternância da Apple, com o rótulo e o estado.
-private struct SetMarkStyle: ToggleStyle {
+//
+// O círculo cresce com o Dynamic Type e, de AX3 para cima, passava dos 44 pt do alvo e encostava no
+// contorno da série do painel (nota do QA da rodada 2 do PR #162, conferida na Task 9). Por isso ele tem
+// sempre 8 pt de folga de cada lado dentro do alvo: no tamanho padrão nada muda, porque o círculo com a
+// folga ainda cabe nos 44 pt. Escolha recomendada, com a delegação do Lipe de 03/11/2026.
+struct SetMarkStyle: ToggleStyle {
+  // A folga do círculo até a borda do alvo, de cada lado.
+  static let inset = HexSpacing.xs
+
   func makeBody(configuration: Configuration) -> some View {
     Button { configuration.isOn.toggle() } label: {
       Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
         .font(.title2)
         .foregroundStyle(Color.white)
+        .padding(Self.inset)
         .frame(minWidth: HexTarget.minimum, minHeight: HexTarget.minimum)
         .contentShape(Rectangle())
     }

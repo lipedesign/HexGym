@@ -350,6 +350,15 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
     return text.side(set.side).map { "\(title) (\($0))" } ?? title
   }
 
+  // O lugar da série no exercício, para o "Agora: ..." do descanso (RestPanelModel): o número e a conta de
+  // "Série 2 de 3", com o aquecimento e o lado, contados como o setTitle.
+  static func place(_ sets: [ActiveWorkout.SetRow], at index: Int) -> SetPlace {
+    let set = sets[index]
+    let numbers = numbers(sets)
+    let total = zip(sets, numbers).filter { !$0.0.warmup }.map(\.1).max() ?? 0
+    return SetPlace(number: numbers[index], total: total, warmup: set.warmup, side: set.warmup ? nil : set.side)
+  }
+
   // A fala de uma linha, sem o "feita": a série, e a carga e as repetições da série comum de repetições,
   // os segundos (e a carga, quando há) da série com tempo, ou o texto do motor nas outras. O esforço
   // registrado entra no fim.
@@ -403,8 +412,19 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
   private(set) var model: WorkoutScreenModel?
   // A linha tocada, até ser marcada ou até o "Próxima série".
   private(set) var selection: WorkoutRef?
+  // O descanso de agora (Task 9): enquanto há um, o painel do descanso toma o lugar do da série atual.
+  private(set) var rest: RestPanelModel?
+  // O fim do treino (Task 11): a pergunta do "Terminar" que está na tela; o finish mandado e ainda não
+  // aplicado; e o resumo, que toma o lugar da tela do treino até o "Pronto".
+  var question: FinishQuestion?
+  private(set) var finishing = false
+  private(set) var summary: FinishModel?
 
   @ObservationIgnored let text: WorkoutText
+  @ObservationIgnored let restText: RestText
+  @ObservationIgnored let finishText: FinishText
+  // O fim da pausa de trocar de lado, que some sozinha nele.
+  @ObservationIgnored private var restEnd: Task<Void, Never>?
   @ObservationIgnored let session: WorkoutSession
   @ObservationIgnored private let engine: HexEngine
   @ObservationIgnored private var language: Locale?
@@ -420,6 +440,8 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
     session = app.session
     engine = app.engine
     text = WorkoutText(locale: locale)
+    restText = RestText(locale: locale)
+    finishText = FinishText(locale: locale)
     watch()
     rebuild()
     // O idioma dos nomes, o do motor, lido uma vez.
@@ -439,6 +461,52 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
     rebuild()
   }
 
+  // A tela do treino fica aberta enquanto o finish é aplicado e o resumo está na tela, mesmo sem treino.
+  var holdsCover: Bool { finishing || summary != nil }
+
+  // O "Terminar" (Task 11): depois das ações já mandadas (a última série tocada antes dele conta), a
+  // pergunta pelas contas do treino, ou o fim na hora, sem série por fazer.
+  @discardableResult func requestFinish() -> Task<Void, Never> {
+    let previous = last
+    return Task { [weak self] in
+      await previous?.value
+      guard let self, let workout = session.workout else { return }
+      if let question = FinishModel.question(workout) {
+        self.question = question
+      } else {
+        await finish().value
+      }
+    }
+  }
+
+  // Termina o treino: o motor grava no histórico (também vazio, sem série feita, como o "Finish anyway" do
+  // openGym) e devolve o resumo, que entra no lugar da tela do treino.
+  @discardableResult func finish() -> Task<Void, Never> {
+    question = nil
+    guard !finishing, let id = session.workout?.id else { return Task {} }
+    finishing = true
+    let sent = send(.finish) { [weak self] in
+      guard let self, let finished = session.lastFinish, finished.id == id else { return }
+      summary = FinishModel(summary: finished, text: finishText, language: language)
+    }
+    return Task { [weak self] in
+      await sent.value
+      guard let self else { return }
+      finishing = false
+      rebuild()
+    }
+  }
+
+  // O "Descartar" do alerta: o treino sai sem ir para o histórico, e a tela fecha.
+  @discardableResult func discard() -> Task<Void, Never> {
+    send(.discard)
+  }
+
+  // O "Pronto" fechou a tela: o resumo sai.
+  func clearSummary() {
+    summary = nil
+  }
+
   // O "Registrar série": marca a série do painel e, quando ela era a tocada, o painel volta à série que o
   // motor diz (o next). Com a linha tocada já feita, o botão é o "Próxima série", que só volta.
   @discardableResult func log() -> Task<Void, Never> {
@@ -452,8 +520,8 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
     return send(.markSet(entry: ref.entry, set: ref.set, done: true)) { [weak self] in
       guard let self else { return }
       if selection == ref { selection = nil; rebuild() }
-      // A série atual nova é anunciada, para quem não vê o painel mudar.
-      if let title = model?.panel?.title { AccessibilityNotification.Announcement(title).post() }
+      // O descanso que começou, ou a série atual nova, é anunciado, para quem não vê o painel mudar.
+      if let announcement = announcement() { AccessibilityNotification.Announcement(announcement).post() }
     }
   }
 
@@ -481,6 +549,30 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
     return send(.stepSet(entry: ref.entry, set: ref.set, field: field, direction: direction == .up ? .up : .down))
   }
 
+  // "+15 s" e "−15 s" do painel do descanso: o motor aplica a regra do openGym (o −15 que passa do fim
+  // acaba o descanso; acabado, o +15 começa outro).
+  @discardableResult func adjustRest(by seconds: Int) -> Task<Void, Never> {
+    send(.adjustRest(by: seconds))
+  }
+
+  // O "Pular" (ou "Próxima série", com o descanso acabado): acaba o descanso, e o painel da série volta,
+  // anunciado.
+  @discardableResult func skipRest() -> Task<Void, Never> {
+    send(.skipRest) { [weak self] in
+      guard let self, rest == nil, let title = model?.panel?.title else { return }
+      AccessibilityNotification.Announcement(title).post()
+    }
+  }
+
+  // O que o VoiceOver diz depois de marcar a série: o descanso que começou ("1 minuto e 30 segundos de
+  // descanso. Agora: Supino com barra, série 2 de 3") ou, sem ele, o título do painel.
+  private func announcement(now: Date = .now) -> String? {
+    if let rest {
+      return [rest.spoken(at: now), rest.upNext].compactMap { $0 }.joined(separator: ". ")
+    }
+    return model?.panel?.title
+  }
+
   // Manda a ação depois da de antes, e lê o modelo de novo com o treino que ela deu. Um erro do motor vai
   // para o log, e nada muda.
   private func send(_ action: SessionAction, then: (@MainActor () -> Void)? = nil) -> Task<Void, Never> {
@@ -501,16 +593,35 @@ nonisolated struct WorkoutScreenModel: Equatable, Sendable {
     return task
   }
 
-  private func rebuild() {
+  private func rebuild(now: Date = .now) {
     guard let workout = session.workout else {
+      // Enquanto o finish é aplicado, a tela do treino fica como estava, até o resumo entrar.
+      if finishing { return }
       model = nil
       selection = nil
       workoutID = nil
+      setRest(nil)
       return
     }
     if let id = workoutID, id != workout.id { selection = nil }
     workoutID = workout.id
-    model = WorkoutScreenModel(workout: workout, selection: selection, text: text, language: language)
+    let screen = WorkoutScreenModel(workout: workout, selection: selection, text: text, language: language)
+    model = screen
+    setRest(RestPanelModel(workout: workout, ref: screen.panel?.ref, now: now, text: restText, language: language))
+  }
+
+  // O descanso novo e, na pausa de trocar de lado, o fim dela: no endsAt, ela some e o painel da série volta,
+  // como o tique do openGym a tira. O descanso comum fica em "Descanso acabou", que o painel mostra sozinho.
+  private func setRest(_ new: RestPanelModel?) {
+    if rest != new { rest = new }
+    restEnd?.cancel()
+    restEnd = nil
+    guard let new, new.isSwitch else { return }
+    let wait = max(0, new.endsAt.timeIntervalSinceNow)
+    restEnd = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+      self?.rebuild(now: max(.now, new.endsAt))
+    }
   }
 
   // Um treino novo no WorkoutSession (uma ação, uma revision de fora, o refresh da volta para a frente)
