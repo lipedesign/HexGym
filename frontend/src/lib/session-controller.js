@@ -18,14 +18,19 @@
 //                1827-1907; o listMode e o collapseOn em 1006-1008 e 1022; o marco de séries feitas
 //                (progressHighWater) em 1074-1093; o SWITCH_SIDES_SEC em 108. A linha com lados é
 //                marcada inteira (os dois lados), e o esforço não marca a série, ao contrário do
-//                effortCell de 523-551 (escolha 7).
+//                effortCell de 523-551 (escolha 7). Do openGym 1.4.6 (issue #232; Workout.jsx:2315-2461
+//                no 97f0c91): a série marcada com o treino pausado o retoma (2335-2337, #976), a
+//                última série de um exercício descansa o de transição (2395-2399, D#487) e também
+//                antes de um exercício que começa com aquecimento (2406-2457, #853), e o descanso
+//                guarda o tipo no rk (2408, 2442, 2450 e 2455, #165).
 //   set.update   views/Workout.jsx:1275-1288 (setField) e, na linha com lados, 176-185 (setSide).
 //   set.step     views/Workout.jsx:288-293 e 326-338 (bump), 542 (o passo do esforço) e 556-564
 //                (sideBump).
 //   set.add      views/Workout.jsx:1290-1313 (addSet).
 //   set.remove   views/Workout.jsx:858-886 (deleteActiveSet) e 840-847 (shiftRowRefs).
 //   focus        views/Workout.jsx:1974 (o next do bindLiveActions).
-//   rest.adjust  store/useUI.js:336-354 (addRest).
+//   rest.adjust  store/useUI.js:336-354 (addRest); o +15 do "Pronto" mantém o rk, como o addRest do
+//                1.4.6 (useUI.js:431-434 no 97f0c91).
 //   rest.skip    store/useUI.js:382-389 (stopRest).
 //   exercise.add views/Workout.jsx:1518-1557 (addExercise), pelo "+" da lista (1554), e
 //                store/useUI.js:357-361 (shiftRestOwner); o marco refeito em Workout.jsx:1078-1080.
@@ -46,12 +51,16 @@
 //                porque o groupIds de lá chama o uid().
 //   discard      views/Workout.jsx:1563 (discardNow), sem o markDiscarded do Watch.
 // O descanso, o timer do store/useUI.js no openGym, mora aqui em active.rest (escolha 13):
-// startRest em useUI.js:284-307 (começar troca o que estava contando, e 0 s não começa nenhum) e o
+// startRest em useUI.js:284-307 (começar troca o que estava contando, e 0 s não começa nenhum; o
+// rk, do 1.4.6, em useUI.js:374-402 no 97f0c91) e o
 // tique em 166-209 (a pausa de trocar de lado some quando acaba, 177-183; o descanso comum fica
 // "Pronto", 185-202).
 //
 // Os campos do treino que são só do aparelho (escolha 13; o active nunca sai do aparelho):
-//   active.rest      { endsAt, total, forIdx, forSet, kind } ou null; kind é 'rest' ou 'switch'.
+//   active.rest      { endsAt, total, forIdx, forSet, kind, rk? } ou null; kind é 'rest' ou 'switch'.
+//                    O rk é o tipo do descanso comum ('warmup', 'work', 'superset' ou 'exercise', o
+//                    restKindAfter), para o som ou o háptico do fim; a pausa de trocar de lado e um
+//                    descanso gravado antes dele não têm rk.
 //   active.progress  o marco de séries feitas de cada entrada (o progressHighWater do openGym).
 
 import { draftOf, clone } from './state-core.js'
@@ -59,9 +68,10 @@ import { isoOf } from './format.js'
 import { exerciseNameFor, t } from './i18n-core.js'
 import { buildCombinedEntries, deriveSessionName } from './session-merge.js'
 import {
-  insertionIndexAfterCurrentUnit, nextUnfinishedUnit, ownSetRest, restAfterSet, restOnRecheck, restSecFor,
-  setProgressHighWater, sideRestFor, supersetFlowStep, warmupRestSecFor,
+  insertionIndexAfterCurrentUnit, nextUnfinishedUnit, ownSetRest, restAfterSet, restKindAfter, restOnRecheck, restSecFor,
+  setProgressHighWater, sideRestFor, supersetFlowStep, transitionRestFor, warmupRestSecFor,
 } from './supersetFlow.js'
+import { isPaused, resumeWorkout } from './workout-pause.js'
 import { pyramidRestFor } from './pyramid.js'
 import {
   EFFORT, bestWeightFor, bestWeightForEntry, cascadeWeight, cleanupSg, effortOf, freestyleConfig, isPerSide, lastBW, modeOf,
@@ -138,10 +148,18 @@ export function restNow(rest, now) {
 /** Se o descanso está contando (o timer do openGym que não está "Pronto"). */
 export const restRunning = (rest, now) => !!restNow(rest, now) && now < rest.endsAt
 
+// Os tipos de descanso comum do openGym 1.4.6, copiados do REST_KINDS do lib/user-sounds.js:28 (o
+// motor não importa o módulo de sons por causa de uma lista).
+const REST_KINDS = ['warmup', 'work', 'superset', 'exercise']
+
 // O startRest do store/useUI.js:284-288: começar troca o que estava contando, e 0 s (o descanso
-// desligado) só para o que estava.
-function startRest(A, sec, forIdx, forSet, now, kind = 'rest') {
-  A.rest = sec > 0 ? { endsAt: now + sec * 1000, total: sec, forIdx, forSet, kind } : null
+// desligado) só para o que estava. O rk, o tipo do descanso comum, entra como no startRest do 1.4.6
+// (useUI.js:374-402 no 97f0c91): só num descanso que não é a pausa de trocar de lado e só com um
+// dos REST_KINDS.
+function startRest(A, sec, forIdx, forSet, now, kind = 'rest', rk = null) {
+  if (!(sec > 0)) { A.rest = null; return }
+  A.rest = { endsAt: now + sec * 1000, total: sec, forIdx, forSet, kind }
+  if (kind !== 'switch' && REST_KINDS.includes(rk)) A.rest.rk = rk
 }
 
 // O shiftRestOwner do store/useUI.js:357-361: a lista de entradas mudou de forma em at, e o
@@ -294,6 +312,9 @@ function markDone(A, idx, i, S, now, effects) {
   row.at = now
   if (row.planSec != null) delete row.planSec
   e.sets[i] = row
+  // A série marcada com o treino pausado: o treino volta, e o relógio dele também (Workout.jsx:2335-2337
+  // no 1.4.6, #976). O now vem de fora, no lugar do Date.now que o resumeWorkout lê por padrão.
+  if (isPaused(A)) resumeWorkout(A, now)
   effects.push({ type: 'haptic', kind: 'setLogged' })
 
   // A unidade dona da série marcada, não a do cur (Workout.jsx:1798-1803).
@@ -311,15 +332,25 @@ function markDone(A, idx, i, S, now, effects) {
   const freshUnitDone = freshUnit?.every(ui => A.entries[ui].sets.every(x => x.done))
   const nextUnit = freshUnitDone ? nextUnfinishedUnit(A.entries, units, idx) : null
   const freshWorkoutDone = freshUnitDone && !nextUnit
-  const restBeforeWarmup = nextUnit?.some(ui => A.entries[ui].sets.some(set => isWarmupRow(set) && !set.done))
+  const superset = (freshUnit?.length || 0) > 1
   const setRest = { idx, sec: pyramidRestFor(e.target, e.sets, i) }
   const restSec = restSecFor(A.entries, freshUnit || [idx], S.restSec, setRest)
   const ownRest = ownSetRest(e.sets[setSpanAt(e.sets, i)[0]])
-  const restAfter = ownRest ?? warmupRestSecFor(e, i, restSec, S.warmupRestSec)
+  let restAfter = ownRest ?? warmupRestSecFor(e, i, restSec, S.warmupRestSec)
+  // O exercício acabou e há outro: o descanso até ele pode ser o de transição, do exercício ou do
+  // perfil (Workout.jsx:2395-2399 no 1.4.6, D#487). A série com descanso próprio fica com o dela.
+  if (ownRest == null && freshUnitDone && nextUnit) {
+    const into = transitionRestFor(A.entries, freshUnit || [idx], S.nextRestSec)
+    if (into !== null) restAfter = into
+  }
+  // No 1.4.6, nenhum ramo deixa de descansar antes de um exercício que começa com aquecimento (#853):
+  // o restBeforeWarmup do 1.4.3 saiu dos três.
 
   // A série marcada de novo (Workout.jsx:1858-1862): começa um descanso só se nenhum está contando.
   if (!progress.isNew) {
-    if (!restBeforeWarmup && restOnRecheck({ timerRunning: restRunning(A.rest, now), unitDone: freshUnitDone, lastUnit: freshWorkoutDone })) startRest(A, restAfter, idx, i, now)
+    if (restOnRecheck({ timerRunning: restRunning(A.rest, now), unitDone: freshUnitDone, lastUnit: freshWorkoutDone })) {
+      startRest(A, restAfter, idx, i, now, 'rest', restKindAfter({ row: e.sets[i], unitDone: freshUnitDone, superset }))
+    }
     return
   }
 
@@ -343,17 +374,19 @@ function markDone(A, idx, i, S, now, effects) {
 
   // O exercício simples e o superset (Workout.jsx:1888-1907).
   if (freshUnitDone) A.rest = null
-  if (!freshUnit || freshUnit.length <= 1) {
-    if (!restBeforeWarmup && restAfterSet({ unitDone: freshUnitDone, lastUnit: freshWorkoutDone })) startRest(A, restAfter, idx, i, now)
+  if (!superset) {
+    if (restAfterSet({ unitDone: freshUnitDone, lastUnit: freshWorkoutDone })) {
+      startRest(A, restAfter, idx, i, now, 'rest', restKindAfter({ row: e.sets[i], unitDone: freshUnitDone }))
+    }
     return
   }
   const flow = supersetFlowStep(A.entries, freshUnit, idx)
   if (!flow) return
   if (flow.unitDone) {
-    if (nextUnit?.length && !restBeforeWarmup) startRest(A, restAfter, idx, i, now)
+    if (nextUnit?.length) startRest(A, restAfter, idx, i, now, 'rest', 'exercise')
   } else {
     if (flow.nextIdx != null) A.cur = flow.nextIdx
-    if (flow.roundDone) startRest(A, restAfter, idx, i, now)
+    if (flow.roundDone) startRest(A, restAfter, idx, i, now, 'rest', 'superset')
   }
 }
 
@@ -592,9 +625,10 @@ const ACTIONS = {
       const A = activeOf(s, a.type)
       const tm = restNow(A.rest, now)
       if (!tm) return null
-      // Acabado (o "Pronto"): o +15 começa outro, comum, para a mesma série; o -15 acaba.
+      // Acabado (o "Pronto"): o +15 começa outro, comum e do mesmo tipo (o rk), para a mesma série;
+      // o -15 acaba.
       if (now >= tm.endsAt) {
-        if (a.by > 0) startRest(A, Math.min(a.by, REST_MAX), tm.forIdx, tm.forSet, now)
+        if (a.by > 0) startRest(A, Math.min(a.by, REST_MAX), tm.forIdx, tm.forSet, now, 'rest', tm.rk)
         else A.rest = null
         return null
       }
@@ -703,8 +737,8 @@ function changedFrom(prev, S) {
 function restEffect(before, after) {
   const a = isMap(after) ? after : null
   if (!a) return before ? { type: 'rest.cleared' } : null
-  if (before && before.endsAt === a.endsAt && before.total === a.total && before.kind === a.kind) return null
-  return { type: 'rest.started', endsAt: a.endsAt, total: a.total, kind: a.kind }
+  if (before && before.endsAt === a.endsAt && before.total === a.total && before.kind === a.kind && before.rk === a.rk) return null
+  return { type: 'rest.started', endsAt: a.endsAt, total: a.total, kind: a.kind, ...(a.rk ? { rk: a.rk } : {}) }
 }
 
 /**
@@ -713,7 +747,9 @@ function restEffect(before, after) {
  * o resultado da ação (null quando ela não tem). Os efeitos:
  *   { type: 'haptic', kind: 'setLogged' }            ao marcar uma série;
  *   { type: 'workout.complete' }                     quando a última série do treino fica feita;
- *   { type: 'rest.started', endsAt, total, kind }    quando o descanso começa ou muda;
+ *   { type: 'rest.started', endsAt, total, kind, rk? }
+ *                                                    quando o descanso começa ou muda; o rk vai
+ *                                                    quando o descanso tem tipo (active.rest.rk);
  *   { type: 'rest.cleared' }                         quando ele acaba;
  *   { type: 'workout.finished', id }                 quando o finish grava o treino;
  *   { type: 'activity.start' }, { type: 'activity.update' } ou { type: 'activity.end' }, por
