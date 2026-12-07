@@ -1,6 +1,6 @@
 // The step before the plan goes to paper (#817): what is printed, and whether each exercise gets
 // its picture. Opened from the Plan menu (the whole week) and from a routine's editor (that one
-// routine); both print through lib/plan-share.js printPlan, the browser's print dialog on the web
+// routine); both print through lib/plan-print.js printPlan, the browser's print dialog on the web
 // and the phone's print sheet in the app.
 //
 // "With pictures" is on unless this device turned it off: the pictures are the 180 px stills the
@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { t } from '../lib/i18n.js'
-import { printPlan } from '../lib/plan-share.js'
+import { printPlan } from '../lib/plan-print.js'
 import { readPrintPictures, writePrintPictures } from '../lib/print-pictures.js'
 import { Button, Row, Switch } from './ui.jsx'
 

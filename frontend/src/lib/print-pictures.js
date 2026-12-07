@@ -1,5 +1,5 @@
 // The pictures on a printed plan (#817): one still per exercise, like the paper plan a gym hands
-// out. lib/plan-share.js planPrintHTML lays them out; this file finds and loads them.
+// out. lib/plan-print.js planPrintHTML lays them out; this file finds and loads them.
 //
 // LICENCE. The catalogue's pictures are licensed from Gym visual (catalogue/media/NOTICE.md).
 // What may go on paper is what the web app and every self-hosted server already serve: the

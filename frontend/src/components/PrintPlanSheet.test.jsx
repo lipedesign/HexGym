@@ -5,12 +5,12 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const env = vi.hoisted(() => ({ resolve: null }))
-vi.mock('../lib/plan-share.js', () => ({
+vi.mock('../lib/plan-print.js', () => ({
   printPlan: vi.fn((S, owner, opts) => new Promise(res => { env.resolve = () => { opts.beforePrint?.(); res() } })),
 }))
 
 import PrintPlanSheet from './PrintPlanSheet.jsx'
-import { printPlan } from '../lib/plan-share.js'
+import { printPlan } from '../lib/plan-print.js'
 import { DEF, useStore } from '../store/useStore.js'
 import { PRINT_PICTURES_KEY } from '../lib/print-pictures.js'
 
