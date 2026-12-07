@@ -48,7 +48,8 @@ enum FixtureLoader {
       let folder = FileManager.default.temporaryDirectory
         .appending(path: "hexgym-fixture-\(name)-\(UUID().uuidString)", directoryHint: .isDirectory)
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-      try withEffort(document(named: name, now: now), effort()).write(to: folder.appending(path: "state.json"), options: .atomic)
+      try withRestSeconds(withEffort(document(named: name, now: now), effort()), restSeconds())
+        .write(to: folder.appending(path: "state.json"), options: .atomic)
       logger.info("documento preparado \(name, privacy: .public) aberto numa pasta temporária")
       return DocumentStore(directory: folder)
     } catch {
@@ -80,6 +81,45 @@ enum FixtureLoader {
       }
       doc["active"] = active
     }
+    return try JSONSerialization.data(withJSONObject: doc)
+  }
+
+  // O descanso pedido com -HexGymRestSeconds <n> (Task 9 do plano da fase 3), para os prints e o vídeo do
+  // descanso sem esperar 90 s: todo descanso que começar no treino dura n segundos. O documento preparado
+  // abre com n no descanso do perfil (restSec e warmupRestSec) e no de cada exercício do treino em
+  // andamento e das rotinas (restSec, warmupRestSec, sideRestSec e cada passo do pyramidRest), as fontes
+  // que o controlador lê (restSecFor, warmupRestSecFor, sideRestFor e pyramidRestFor). O descanso que o
+  // documento já tem fica como está. Só com um documento preparado, nunca no App Group; sem o argumento,
+  // ou com 0, nada muda. Na galeria, o mesmo argumento muda o anel de lá (GalleryLaunch).
+  static func restSeconds(_ defaults: UserDefaults = .standard) -> Int? {
+    let seconds = defaults.integer(forKey: "HexGymRestSeconds")
+    return seconds > 0 ? seconds : nil
+  }
+
+  private static let restKeys: Set<String> = ["restSec", "warmupRestSec", "sideRestSec"]
+
+  static func withRestSeconds(_ data: Data, _ seconds: Int?) throws -> Data {
+    guard let seconds, var doc = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return data }
+    doc["restSec"] = seconds
+    if doc["warmupRestSec"] is NSNumber { doc["warmupRestSec"] = seconds }
+    // O que mora no treino e nas rotinas: o descanso de agora (active.rest) não muda.
+    func resting(_ value: Any) -> Any {
+      if var object = value as? [String: Any] {
+        for (key, inner) in object {
+          if restKeys.contains(key), let number = inner as? NSNumber, !isBool(number), number.doubleValue > 0 {
+            object[key] = seconds
+          } else if key == "pyramidRest", let steps = inner as? [Any] {
+            object[key] = steps.map { _ in seconds }
+          } else if key != "rest", inner is [String: Any] || inner is [Any] {
+            object[key] = resting(inner)
+          }
+        }
+        return object
+      }
+      if let list = value as? [Any] { return list.map(resting) }
+      return value
+    }
+    for key in ["active", "routines"] { if let value = doc[key] { doc[key] = resting(value) } }
     return try JSONSerialization.data(withJSONObject: doc)
   }
 
