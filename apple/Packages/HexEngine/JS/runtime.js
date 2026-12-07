@@ -8,7 +8,9 @@ import { freshState, stateFromSaved } from '../../../../frontend/src/lib/state-c
 import { stateJson } from '../../../../frontend/src/lib/state-json.js'
 import * as actions from './actions.js'
 import * as library from './library.js'
+import * as plans from './plans.js'
 import * as session from './session.js'
+import * as weight from './weight.js'
 import * as workouts from './workouts.js'
 import { decodeValue, encodeValue } from './values.js'
 
@@ -129,6 +131,21 @@ export function starterPlanChanges(planId) {
   return JSON.stringify(actions.starterPlanChanges(opened(), planId))
 }
 
+// Os programas e o rodízio (plans.js), sem mudar nada, no instante now em ms: a lista dos programas
+// (o que está andando, os do perfil e os prontos), um programa pelo id (ou null) e o rodízio. As ações
+// deles são as programme.*, schedule.mode e rotation.* do apply.
+export function programmes(now) {
+  return JSON.stringify(plans.programmes(opened(), now))
+}
+
+export function programme(id, now) {
+  return JSON.stringify(plans.programme(opened(), id, now))
+}
+
+export function rotation(now) {
+  return JSON.stringify(plans.rotation(opened(), now))
+}
+
 // O treino em andamento (session.js), com o controlador do openGym e o carimbo do update(). Recebe o
 // texto JSON da SessionAction do Swift e o instante em ms, troca o documento aberto quando a ação
 // mudou alguma coisa e devolve { changed, effects, result }. Uma ação inválida lança TypeError, e o
@@ -170,6 +187,26 @@ export function history(queryJson) {
 
 export function workoutDetail(key) {
   return JSON.stringify(workouts.workoutDetail(opened(), key))
+}
+
+// O peso do corpo (weight.js), sem mudar nada: o resumo do Progresso e do Início, com o intervalo em
+// dias (0 para tudo) e o instante em ms; o começo da folha de pesar num dia; se o "Começar treino"
+// abre a folha; e se um peso digitado está longe da última pesagem. As pesagens, a meta e o ritmo
+// mudam pelas ações do apply (actions.js).
+export function bodyweight(range, now) {
+  return JSON.stringify(weight.bodyweight(opened(), { range, now }))
+}
+
+export function weighInForm(d, now) {
+  return JSON.stringify(weight.weighInForm(opened(), { d, now }))
+}
+
+export function weighInBeforeWorkout() {
+  return JSON.stringify(weight.weighInBeforeWorkout(opened()))
+}
+
+export function weighInCheck(w) {
+  return JSON.stringify(weight.weighInCheck(opened(), { w }))
 }
 
 // O nome de uma função é "<caminho do módulo>#<export>", como "frontend/src/lib/onerm.js#estimate1RM".

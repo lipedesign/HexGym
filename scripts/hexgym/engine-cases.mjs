@@ -48,8 +48,8 @@ const PPL = [
 ]
 
 export async function buildCases(load) {
-  const [stateCore, format, sessionMerge, finish, history, syncMerge, onerm, controller] = await Promise.all(
-    ['state-core', 'format', 'session-merge', 'finish-workout', 'history', 'sync-merge', 'onerm', 'session-controller'].map(m => load(`${LIB}${m}.js`)))
+  const [stateCore, format, sessionMerge, finish, history, syncMerge, onerm, controller, weighIns] = await Promise.all(
+    ['state-core', 'format', 'session-merge', 'finish-workout', 'history', 'sync-merge', 'onerm', 'session-controller', 'weigh-ins'].map(m => load(`${LIB}${m}.js`)))
   const { freshState, clone } = stateCore
   const { isoOf } = format
   const S = { ...freshState('en'), routines: [ROUTINE] }
@@ -150,6 +150,26 @@ export async function buildCases(load) {
     night = controller.step(night, { type: 'set.mark', ...row, done: true }, at).state
   })
   add('terminar à 01:00 o treino que passou da meia-noite', 'session-controller.js', 'step', [night, { type: 'finish' }, instant([2026, 10, 27, 1, 0])])
+
+  // As pesagens do dia (Task 1 do plano da frente B da fase 5, Foco da revisão 2): duas no domingo da
+  // volta do horário de verão em Zurique, às 07:10 e às 21:40, cada uma digitada na hora dela. O t e o
+  // id vão nos argumentos, porque sem eles o Date.now() e o newReadingId mudam a cada gravação. O
+  // valor do dia nos três modos, e as semanas com a média, começando no domingo e na segunda.
+  const weighDay = isoOf(new Date(instant([2026, 10, 25, 12, 0])))
+  const morning = { d: weighDay, at: '07:10', w: 80.2, t: instant([2026, 10, 25, 7, 10]), id: 'manha' }
+  const evening = { d: weighDay, at: '21:40', w: 81.1, t: instant([2026, 10, 25, 21, 40]), id: 'noite' }
+  const weighed = { bodyweight: [] }
+  weighIns.addWeighIn(weighed, morning, 'first')
+  add('segunda pesagem do dia da volta do horário de verão em Zurique', 'weigh-ins.js', 'addWeighIn', [clone(weighed), evening, 'first'])
+  weighIns.addWeighIn(weighed, evening, 'first')
+  const readings = weighIns.readingsOf(weighed.bodyweight[0])
+  for (const mode of weighIns.DAILY_MODES) add(`valor do dia das duas pesagens pelo modo ${mode}`, 'weigh-ins.js', 'dailyValue', [readings, mode])
+  const log = [
+    ...[[2026, 10, 19], [2026, 10, 22], [2026, 10, 24]].map(([y, m, d], i) => ({ d: isoOf(new Date(y, m - 1, d, 12)), w: 81 - i * 0.3, t: instant([y, m, d, 7, 0]) })),
+    weighed.bodyweight[0],
+    { d: isoOf(new Date(2026, 9, 26, 12)), w: 80.4, t: instant([2026, 10, 26, 0, 30]) },
+  ]
+  for (const ws of [0, 1]) add(`semanas das pesagens em volta da volta do horário de verão, começando ${ws ? 'na segunda' : 'no domingo'}`, 'bodyweight.js', 'weeklyWeights', [log, ws])
 
   return cases
 }
