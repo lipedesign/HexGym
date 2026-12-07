@@ -31,6 +31,17 @@ const SESSIONS = [
 ]
 const instant = ([year, month, day, hour, minute]) => new Date(year, month - 1, day, hour, minute).getTime()
 
+// Um export.xml do Apple Health com três pesagens, como a #27 mostrou: o startDate com o fuso no
+// texto, que o new Date do JavaScriptCore não lê.
+export const HEALTH_XML = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<HealthData locale="pt_BR">',
+  ' <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Balança" unit="kg" creationDate="2024-01-15 07:31:00 +0100" startDate="2024-01-15 07:30:00 +0100" endDate="2024-01-15 07:30:00 +0100" value="80.4"/>',
+  ' <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Balança" unit="kg" creationDate="2024-01-16 22:31:00 -0300" startDate="2024-01-16 22:30:00 -0300" endDate="2024-01-16 22:30:00 -0300" value="80.1"/>',
+  ' <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Balança" unit="kg" creationDate="2024-01-17 06:11:00 +1300" startDate="2024-01-17 06:10:00 +1300" endDate="2024-01-17 06:10:00 +1300" value="79.8"/>',
+  '</HealthData>',
+].join('\n')
+
 // A rotina das cinco sessões, com dois exercícios do catálogo, o supino reto e o agachamento. Duas
 // séries em cada bastam para os casos, e cada série a mais pesa nos arquivos gravados, que vão
 // inteiros no diff do PR.
@@ -198,6 +209,14 @@ export async function buildCases(load) {
   add('plan-share: o plano de dois exercícios personalizados com link', 'plan-share.js', 'buildPlanBundle', [shared, 'Plano com link'], ['returned.exported'])
   add('plan-share: o arquivo de plano de outra pessoa com os links como ela digitou', 'plan-share.js', 'parsePlan',
     [{ opengym_plan: 1, name: 'Plano com link', unit: 'kg', week: shared.week, routines: shared.routines, customEx: shared.customEx }])
+
+  // A importação do Apple Health (Task 5 do plano da frente B, issue #27, Foco da revisão 2): três
+  // pesagens com o fuso no texto, +0100, -0300 e +1300, cada uma num dia em que o instante UTC cai
+  // noutro dia. O parseWhen lê o dia e a hora do texto, sem o Date. O t de cada pesagem fica fora: o
+  // Node lê o instante do texto, e o JavaScriptCore não lê esse formato, então o finishBodyweight
+  // grava a meia-noite UTC do dia.
+  add('importação do Apple Health com três fusos no texto', 'import-csv.js', 'parseBodyweight', [HEALTH_XML, { unit: 'kg' }],
+    [0, 1, 2].map(i => `returned.bodyweight.${i}.t`))
 
   return cases
 }

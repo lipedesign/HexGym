@@ -1,23 +1,51 @@
-// O app do Apple Watch. Nesta fase, a tela provisória com a marca do HexDesign e o botão que abre a
-// galeria do design system no Watch (Task 11 do plano da fase 1). O Watch não roda JavaScript: nada de
-// JavaScriptCore nem do HexEngine aqui.
+// O app do Apple Watch. Por enquanto, a tela provisória com a marca do HexDesign e o botão que abre a
+// galeria do design system no Watch (Task 11 do plano da fase 1); as telas do treino vêm nas Tasks 6 a
+// 9 do plano da fase 4. O Watch não roda JavaScript: nada de JavaScriptCore nem do HexEngine aqui.
+//
+// O treino no pulso é o WatchStore (Task 4 do plano da fase 4), no ambiente, ligado ao iPhone pelo
+// WatchSessionLink. Com -HexGymWatchFixture <nome>, só no build Debug, ele abre num estado preparado
+// (WatchFixtures), longe do treino de verdade.
 //
 // O tema do Watch é um ThemeModel próprio, nos UserDefaults do App Group deste Watch (a chave
-// hexgym.theme): a galeria tem o seletor dela, e a ida do tema do iPhone para o Watch é da fase 4. O
+// hexgym.theme). O do iPhone chega com o resumo, na chave theme do contexto, e o WatchStore o grava
+// nesse mesmo ThemeModel (escolha 15); a galeria continua com o seletor dela, para os prints. O
 // brilho fica atrás da tela, parado, porque o pacote sabe que está no Watch (HexPlatform.current).
 import HexDesign
 import SwiftUI
 
 @main
 struct HexGymWatchApp: App {
-  @State private var theme = ThemeModel(store: .appGroupStore())
+  @State private var theme: ThemeModel
+  @State private var store: WatchStore
+
+  init() {
+    let theme = ThemeModel(store: .appGroupStore())
+    _theme = State(initialValue: theme)
+    _store = State(initialValue: Self.makeStore(theme: theme))
+  }
 
   var body: some Scene {
     WindowGroup {
       WatchThemedRoot(theme: theme) {
         WatchHomeView()
       }
+      .environment(store)
     }
+  }
+
+  // O WatchStore do app: o estado preparado do -HexGymWatchFixture, só no Debug, ou o de verdade, nos
+  // UserDefaults do próprio Watch, com o iPhone pelo WatchConnectivity. O HealthKit é da Task 10 e o
+  // aviso do descanso da Task 8: até lá, os vazios.
+  private static func makeStore(theme: ThemeModel) -> WatchStore {
+    #if DEBUG
+    if let name = WatchFixtures.requested(), let prepared = WatchFixtures.store(named: name, theme: theme) {
+      return prepared
+    }
+    #endif
+    let link = WatchSessionLink()
+    let store = WatchStore(defaults: .standard, link: link, health: EmptyWorkoutHealth(), alerts: EmptyWatchAlerts(), theme: theme)
+    link.attach(store)
+    return store
   }
 }
 

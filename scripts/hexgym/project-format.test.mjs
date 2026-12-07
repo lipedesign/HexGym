@@ -60,10 +60,13 @@ test('the HexDesign package is linked to the four app targets, HexBody and HexSy
 // Debug. A pasta apple/HexGym é um grupo sincronizado do Xcode, sem exceções, e tudo nela entra nos dois
 // builds; por isso, os dois arquivos ficam inteiros dentro de um #if DEBUG: a primeira linha de código
 // abre o bloco, a última fecha, e nenhuma linha de código fica fora dele no meio. As linhas em branco e
-// os comentários de linha não contam.
+// os comentários de linha não contam. Task 4 do plano da fase 4 (issue #245): os estados preparados do
+// Watch, do -HexGymWatchFixture, entram na lista pelo mesmo motivo, e a lista passa a levar o caminho de
+// cada arquivo dentro de apple/.
+const DEBUG_ONLY = ['HexGym/Fixtures/FixtureLoader.swift', 'HexGym/Fixtures/FixtureDocuments.swift', 'HexGymWatch/Model/WatchFixtures.swift']
 test('the prepared documents stay entirely inside #if DEBUG', () => {
-  for (const name of ['FixtureLoader.swift', 'FixtureDocuments.swift']) {
-    const code = fs.readFileSync(path.join(APPLE, 'HexGym', 'Fixtures', name), 'utf8')
+  for (const name of DEBUG_ONLY) {
+    const code = fs.readFileSync(path.join(APPLE, name), 'utf8')
       .split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('//'))
     assert.equal(code[0], '#if DEBUG', `a primeira linha de código do ${name}`)
     assert.equal(code.at(-1), '#endif', `a última linha de código do ${name}`)
@@ -75,4 +78,31 @@ test('the prepared documents stay entirely inside #if DEBUG', () => {
     })
     assert.equal(depth, 0, `os #if e os #endif do ${name}`)
   }
+})
+
+// Task 4 do plano da fase 4 (issue #245): o alvo de testes do Watch, hospedado no app do Watch, nas duas
+// configurações dele, e na ação de teste do esquema HexGymWatch. Ele fica fora do TARGETS, que é a lista
+// dos alvos com o HexDesign ligado: os testes usam o que o app hospeda.
+const block = (id, isa) => {
+  const at = pbx.search(new RegExp(`\\b${id} /\\* [^*]+ \\*/ = \\{\\s*isa = ${isa};`))
+  return at < 0 ? null : pbx.slice(at, pbx.indexOf('\n\t\t};', at))
+}
+test('the HexGymWatchTests target is hosted by HexGymWatch on watchOS 26.0', () => {
+  const target = pbx.match(/(\w+) \/\* HexGymWatchTests \*\/ = \{\s*isa = PBXNativeTarget;/)
+  assert.ok(target, 'o alvo HexGymWatchTests existe')
+  const native = block(target[1], 'PBXNativeTarget')
+  assert.match(native, /productType = "com\.apple\.product-type\.bundle\.unit-test";/)
+  const list = block(native.match(/buildConfigurationList = (\w+)/)[1], 'XCConfigurationList')
+  const configs = [...list.matchAll(/(\w+) \/\* (Debug|Release) \*\//g)].map(m => m[1])
+  assert.equal(configs.length, 2, 'Debug e Release')
+  for (const id of configs) {
+    const settings = block(id, 'XCBuildConfiguration')
+    assert.ok(settings.includes('TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HexGymWatch.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HexGymWatch";'), settings)
+    assert.ok(settings.includes('BUNDLE_LOADER = "$(TEST_HOST)";'), settings)
+    assert.ok(settings.includes('WATCHOS_DEPLOYMENT_TARGET = 26.0;'), settings)
+    assert.ok(settings.includes('SDKROOT = watchos;'), settings)
+  }
+  const scheme = fs.readFileSync(path.join(APPLE, 'HexGym.xcodeproj', 'xcshareddata', 'xcschemes', 'HexGymWatch.xcscheme'), 'utf8')
+  const testables = scheme.match(/<Testables>([\s\S]*?)<\/Testables>/)
+  assert.ok(testables?.[1].includes(`BlueprintIdentifier = "${target[1]}"`), 'o alvo nos Testables do esquema HexGymWatch')
 })
