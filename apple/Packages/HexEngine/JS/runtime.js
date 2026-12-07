@@ -10,6 +10,7 @@ import * as actions from './actions.js'
 import * as library from './library.js'
 import * as plans from './plans.js'
 import * as session from './session.js'
+import { bindDocument } from './sync.js'
 import * as weight from './weight.js'
 import * as workouts from './workouts.js'
 import { decodeValue, encodeValue } from './values.js'
@@ -24,6 +25,12 @@ export { settleFetch as __settleFetch } from './host-web.js'
 
 // O documento aberto; null antes do primeiro.
 let current = null
+
+// A sincronização do openGym (sync.js, Task 2 do plano da frente 5A): as decisões do cliente do
+// openGym sobre o documento aberto, que ela lê pelo opened() e troca pelo open(), só quando a
+// decisão traz uma cópia nova.
+bindDocument({ opened: () => opened(), open: doc => open(doc) })
+export { syncAdopt, syncAfterPull, syncAfterPush, syncFingerprint, syncNeedsPull, syncPushBody, syncUnsynced } from './sync.js'
 
 // O tamanho do catálogo e a versão do openGym de que o script saiu ("dev" fora do build, que
 // define o __APP_VERSION__ como o vite.config.js do app).

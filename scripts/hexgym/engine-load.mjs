@@ -39,6 +39,10 @@
 //                    programa andando (withProgramme);
 //   rodízio          o HexEngine.rotation(now), o rodízio que o programa escreveu, com a passada dele
 //                    andando, que confere os treinos do histórico (queueView);
+//   merge do 409     o HexEngine.syncAfterPush de um 409 (sync.js, Task 2 do plano da frente 5A): a
+//                    cópia do servidor, também com 1.040 treinos, 20 deles que este aparelho não tem
+//                    (conflictReply), lida do texto JSON que o Swift passa, juntada com a daqui, com o
+//                    treino em andamento, e posta no lugar do documento aberto;
 //   structuredClone  se a cópia de um objeto com Date, Map, Set e referência circular é igual ao
 //                    original e não é o mesmo objeto.
 // A tabela usa a mediana das cinco rodadas em cada tempo, e o structuredClone precisa dar certo nas
@@ -48,7 +52,8 @@
 // 2, escolha recomendada, com a delegação do Lipe de 03/11/2026, tiradas do toque de 100 ms): o
 // catálogo até 400 ms e a busca até 100 ms, a primeira e a de depois do restore (Task 5), e as duas
 // também ao reabrir com outros apelidos (Task 9). As das leituras dos programas e do rodízio (Task 1 do
-// plano da fase 5C, seção 8.13): até 30 ms cada uma. Fora delas, o script sai com 1. A descompressão
+// plano da fase 5C, seção 8.13): até 30 ms cada uma. A do merge do 409 (Restrições globais do plano da
+// frente 5A, seção 8.13): até 300 ms (SYNC_MERGE_MS). Fora delas, o script sai com 1. A descompressão
 // dos pacotes, que no app é do Swift, fica fora da medida do jsc.
 //
 // Chamado pelo scripts/hexgym/check.mjs, na parte load, ele grava no arquivo que o check.mjs passa
@@ -86,9 +91,12 @@ const TICK_MS = 30
 const CATALOGUE_MS = 400
 const SEARCH_MS = 100
 const PLANS_MS = 30
+const SYNC_MERGE_MS = 300
+// Quantos treinos a cópia do servidor tem que a daqui não tem, no merge do 409.
+const SERVER_ONLY = 20
 // A busca da medida: o nome do supino em pt-BR, que o founder procura.
 const QUERY = 'supino'
-const METAS = ['evaluate + idioma + restore', 'tick', 'catálogo', 'busca', 'busca depois do restore', 'reabrir com outros apelidos', 'programas', 'rodízio', 'structuredClone']
+const METAS = ['evaluate + idioma + restore', 'tick', 'catálogo', 'busca', 'busca depois do restore', 'reabrir com outros apelidos', 'programas', 'rodízio', 'merge do 409', 'structuredClone']
 // A variável em que o check.mjs passa o arquivo da conta (o COUNT_FILE de lá).
 const COUNT_FILE = 'HEXGYM_CHECK_COUNT_FILE'
 
@@ -142,6 +150,18 @@ export function padHistory(S, total) {
   return { ...S, workouts: [...copies.sort(byTime), ...own] }
 }
 
+// A resposta de um 409 do PUT /api/data como o Swift passa ao motor (o texto JSON do sync.js), com a
+// cópia que o servidor tem: a de S, com o mesmo total de treinos, os SERVER_ONLY mais antigos trocados
+// por cópias dos mais novos com outro id, que outro aparelho registrou, e o _wid de outra escrita. O S
+// que entra não muda.
+export function conflictReply(S, rev = 2) {
+  const own = Array.isArray(S?.workouts) ? S.workouts : []
+  const theirs = own.slice(-SERVER_ONLY).map(w => ({ ...structuredClone(w), id: `${w.id}-servidor` }))
+  const state = { ...structuredClone(S), workouts: [...own.slice(theirs.length), ...theirs], _ts: (Number(S._ts) || 0) + 1, _wid: 'escrita-do-servidor' }
+  delete state.active
+  return { status: 409, rev, state }
+}
+
 // O id do programa que o withProgramme põe para andar.
 export const LOAD_PROGRAMME = 'programa-da-carga'
 
@@ -184,6 +204,7 @@ export function overBudget(results, slack = 1) {
   }
   if (!(results.programmes <= PLANS_MS * slack)) over.push(`programas: ${round(results.programmes)} ms (meta ${round(PLANS_MS * slack)})`)
   if (!(results.rotation <= PLANS_MS * slack)) over.push(`rodízio: ${round(results.rotation)} ms (meta ${round(PLANS_MS * slack)})`)
+  if (!(results.syncMerge <= SYNC_MERGE_MS * slack)) over.push(`merge do 409: ${round(results.syncMerge)} ms (meta ${round(SYNC_MERGE_MS * slack)})`)
   if (results.structuredClone !== true) over.push('structuredClone diferente no JavaScriptCore')
   return over
 }
@@ -198,7 +219,7 @@ const median = xs => {
 // chama com os caminhos do script e do documento, o número de séries, os caminhos dos dois pacotes de
 // idioma (o do idioma vazio para o inglês), o idioma e o texto da busca. Por isso ela só usa o que tem dentro dela e o
 // que o jsc oferece (load, readFile, preciseTime, print e printErr).
-function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, programmeId) {
+function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, programmeId, replyPath) {
   // O jsc não tem console; o app terá o do Swift (Task 7). Aqui ele vai para o stderr, e a saída
   // fica só com o JSON do fim.
   const say = (...a) => printErr(a.map(String).join(' '))
@@ -311,6 +332,21 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, progr
   const rotation = ms(t, preciseTime())
   if (loop.mode !== 'rotation' || !loop.running) throw new Error(`o rodízio do programa devia estar andando: ${JSON.stringify(loop)}`)
 
+  // O merge do 409: a resposta do servidor em texto, como o Swift a passa, contra a base de antes, no
+  // documento com o treino em andamento. A cópia juntada fica com os treinos dos dois lados.
+  const reply = readFile(replyPath)
+  const before = S.workouts.length
+  const sent = Number(S._ts) || 0
+  t = preciseTime()
+  const decided = JSON.parse(HexEngine.syncAfterPush(sent, JSON.stringify({ rev: 1, ts: sent, wid: 'escrita-daqui' }), reply, 0, Date.now()))
+  const syncMerge = ms(t, preciseTime())
+  const joined = JSON.parse(HexEngine.document())
+  const mine = new Set(S.workouts.map(w => w.id))
+  const theirs = JSON.parse(reply).state.workouts.filter(w => !mine.has(w.id)).length
+  if (!decided.changed || !decided.push || joined.workouts.length !== before + theirs || !theirs || !joined.active) {
+    throw new Error(`o merge do 409 devia juntar ${before} + ${theirs} treinos e manter o treino em andamento: ${JSON.stringify(decided)}, ${joined.workouts.length} treinos`)
+  }
+
   // Igual peça por peça, sem dividir nenhum objeto com o original e com a volta no lugar: cada
   // objeto do original corresponde a um só da cópia.
   const original = { n: 1, d: new Date(5), m: new Map([[1, { y: 2 }]]), s: new Set([1, 'dois']), list: [1, [2]] }
@@ -334,7 +370,7 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, progr
 
   print(JSON.stringify({
     evaluate, language, restore, tick: median(times), reads: median(reads), fatigue, catalogue, search, searchAfterRestore, catalogueAfterAliases, searchAfterAliases,
-    programmes, rotation, structuredClone: same(original, copy),
+    programmes, rotation, syncMerge, structuredClone: same(original, copy),
     workouts: S.workouts.length, ticks: times.length, listed, found,
   }))
 }
@@ -342,7 +378,7 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, progr
 // Uma rodada: um processo novo do jsc, sem JIT. Devolve o que ela mediu; um jsc que falha, ou uma
 // medição que não veio inteira, lança o erro.
 function runJsc(jsc, files) {
-  const r = spawnSync(jsc, ['--useJIT=false', files.measure, '--', files.engine, files.doc, String(TICKS), files.en, files.lang, files.tag, QUERY, LOAD_PROGRAMME], {
+  const r = spawnSync(jsc, ['--useJIT=false', files.measure, '--', files.engine, files.doc, String(TICKS), files.en, files.lang, files.tag, QUERY, LOAD_PROGRAMME, files.reply], {
     encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 120000,
   })
   if (r.error) throw new Error(`não deu para rodar o jsc: ${r.error.message}`)
@@ -356,7 +392,7 @@ function runJsc(jsc, files) {
   } catch {
     throw new Error(`o jsc não deu o JSON da medição:\n${said}`)
   }
-  for (const k of ['evaluate', 'language', 'restore', 'tick', 'reads', 'fatigue', 'catalogue', 'search', 'searchAfterRestore', 'catalogueAfterAliases', 'searchAfterAliases', 'programmes', 'rotation']) {
+  for (const k of ['evaluate', 'language', 'restore', 'tick', 'reads', 'fatigue', 'catalogue', 'search', 'searchAfterRestore', 'catalogueAfterAliases', 'searchAfterAliases', 'programmes', 'rotation', 'syncMerge']) {
     if (!Number.isFinite(out[k])) throw new Error(`a medição do jsc veio sem ${k}: ${line}`)
   }
   if (typeof out.structuredClone !== 'boolean' || out.ticks !== TICKS) throw new Error(`a medição do jsc veio incompleta: ${line}`)
@@ -383,6 +419,7 @@ function table(results, runs, { total, slack, tag }) {
     [`busca ("${QUERY}", logo depois desse catálogo)`, ms(results.searchAfterAliases), each('searchAfterAliases'), meta(SEARCH_MS)],
     ['programas (a lista, com um programa andando)', ms(results.programmes), each('programmes'), meta(PLANS_MS)],
     ['rodízio (o do programa, com a passada andando)', ms(results.rotation), each('rotation'), meta(PLANS_MS)],
+    [`merge do 409 (${SERVER_ONLY} treinos só do servidor, com o treino em andamento)`, ms(results.syncMerge), each('syncMerge'), meta(SYNC_MERGE_MS)],
     ['structuredClone', results.structuredClone ? 'igual nas 5' : 'diferente', runs.map(r => (r.structuredClone ? 'igual' : 'diferente')).join(', '), 'igual'],
   ]
   return [
@@ -446,15 +483,17 @@ export async function main(argv = [], { jsc = JSC, env = process.env } = {}) {
   try {
     const files = {
       engine: path.join(tmp, 'hexengine.js'), doc: path.join(tmp, 'state.json'), measure: path.join(tmp, 'measure.js'),
-      en: path.join(tmp, 'en.json'), lang: tag === 'en' ? '' : path.join(tmp, 'lang.json'), tag,
+      en: path.join(tmp, 'en.json'), lang: tag === 'en' ? '' : path.join(tmp, 'lang.json'), tag, reply: path.join(tmp, 'reply.json'),
     }
     fs.writeFileSync(files.engine, readEngine(ROOT))
     // Os pacotes descomprimidos, como o Swift os passa ao motor (o jsc não descomprime).
     const unpacked = lang => zlib.inflateRawSync(fs.readFileSync(path.join(ROOT, LANGS_DIR, packs[lang].file)))
     fs.writeFileSync(files.en, unpacked('en'))
     if (files.lang) fs.writeFileSync(files.lang, unpacked(tag))
-    fs.writeFileSync(files.doc, JSON.stringify(withProgramme(padHistory(buildDemoState(), total))))
-    fs.writeFileSync(files.measure, `${measure.toString()}\nmeasure(arguments[0], arguments[1], Number(arguments[2]), arguments[3], arguments[4], arguments[5], arguments[6], arguments[7])\n`)
+    const doc = withProgramme(padHistory(buildDemoState(), total))
+    fs.writeFileSync(files.doc, JSON.stringify(doc))
+    fs.writeFileSync(files.reply, JSON.stringify(conflictReply(doc)))
+    fs.writeFileSync(files.measure, `${measure.toString()}\nmeasure(arguments[0], arguments[1], Number(arguments[2]), arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8])\n`)
     const runs = []
     for (let i = 0; i < RUNS; i++) runs.push(runJsc(jsc, files))
     const bad = runs.find(r => r.workouts !== total)
@@ -473,6 +512,7 @@ export async function main(argv = [], { jsc = JSC, env = process.env } = {}) {
       searchAfterAliases: median(runs.map(r => r.searchAfterAliases)),
       programmes: median(runs.map(r => r.programmes)),
       rotation: median(runs.map(r => r.rotation)),
+      syncMerge: median(runs.map(r => r.syncMerge)),
       listed: runs[0].listed,
       structuredClone: runs.every(r => r.structuredClone),
     }
