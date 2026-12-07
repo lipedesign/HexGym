@@ -133,7 +133,7 @@ O teste `increasedContrastTextClearsTheSystemCard` fixa o #242426 e os dois tons
 
 ![O tema na galeria do iPhone, com a prévia de alto contraste](imagens/simulador-tema.png)
 
-- **No Watch:** a galeria do Watch tem o seletor dela, na mesma lista de quatro linhas, com a bolinha no `accent` do Watch e o nome em branco, e grava o tema no App Group do próprio Watch, na mesma chave. A ida do tema do iPhone para o Watch é da fase 4. O nome do tema, branco sobre a linha da lista, mediu pelo menos 8,40:1 sem ajuste e 11,86:1 com Aumentar Contraste, pelo pior pixel.
+- **No Watch:** a galeria do Watch tem o seletor dela, na mesma lista de quatro linhas, com a bolinha no `accent` do Watch e o nome em branco, e grava o tema no App Group do próprio Watch, na mesma chave. Desde a fase 4, o tema do iPhone vai junto com o resumo, na chave `theme` do contexto que o iPhone manda ao Watch, e o `WatchStore` o aplica ao `ThemeModel` do Watch, que o grava no App Group do Watch; um valor que não é tema não muda nada. O nome do tema, branco sobre a linha da lista, mediu pelo menos 8,40:1 sem ajuste e 11,86:1 com Aumentar Contraste, pelo pior pixel.
 
 ![O tema na galeria do Watch](imagens/watch-tema.png)
 

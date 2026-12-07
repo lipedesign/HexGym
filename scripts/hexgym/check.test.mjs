@@ -24,7 +24,9 @@
 // #199 pôs o HexSync logo depois do HexBody, e os mesmos dois esperam também a rodada dele. A issue
 // #242 pôs o WatchCore por último, logo depois do HexSync, e os mesmos dois esperam também a dele.
 // Os quatro da issue #22 (a parte app e a conta do xcodebuild test) vêm depois, com um xcodebuild e um
-// xcrun de mentira numa pasta temporária, e nenhum roda o Xcode nem um simulador de verdade.
+// xcrun de mentira numa pasta temporária, e nenhum roda o Xcode nem um simulador de verdade. A issue
+// #245 pôs a rodada "testes do Watch" no fim da parte app: os três deles que prendem a parte esperam
+// também a dela, e o do HEXGYM_SIMULATOR confere também o HEXGYM_WATCH_SIMULATOR.
 // A issue #90 pôs a rodada "idiomas em dia" no começo da parte engine, antes do script do motor: o
 // teste da parte packages prende também as rodadas da parte engine que não são teste, na ordem. A
 // issue #116 pôs "casos do editor de rotina em dia" logo depois dos casos gravados do motor, e o mesmo
@@ -443,22 +445,24 @@ test('the packages part runs HexDesign after HexStore, HexBody after HexDesign, 
   assert.equal(names.at(-1), 'WatchCore', 'o WatchCore é a última rodada da parte packages')
 })
 
-// A parte app da issue #22, sem rodar nada: os dois builds da Task 9, sem assinatura, e a rodada de
-// testes do esquema HexGym, nesta ordem, as três com o DEVELOPER_DIR do Xcode completo. O args da
-// rodada de testes é uma função, porque o udid do simulador só sai na hora de rodar; o teste de ponta
-// a ponta, mais abaixo, prende o que ela devolve. Com o DEVELOPER_DIR /x, o env sai igual em qualquer
-// máquina.
-test('the app part builds the app and the Watch without signing, then runs the HexGym tests, each with the full Xcode', t => {
+// A parte app da issue #22, sem rodar nada: os dois builds da Task 9, sem assinatura, a rodada de
+// testes do esquema HexGym e a do esquema HexGymWatch (issue #245), nesta ordem, as quatro com o
+// DEVELOPER_DIR do Xcode completo. O args das rodadas de testes é uma função, porque o udid do
+// simulador só sai na hora de rodar; o teste de ponta a ponta, mais abaixo, prende o que ela devolve.
+// Com o DEVELOPER_DIR /x, o env sai igual em qualquer máquina.
+test('the app part builds the app and the Watch without signing, then runs the HexGym and the HexGymWatch tests, each with the full Xcode', t => {
   const before = process.env.DEVELOPER_DIR
   t.after(() => { if (before === undefined) delete process.env.DEVELOPER_DIR; else process.env.DEVELOPER_DIR = before })
   process.env.DEVELOPER_DIR = '/x'
   const build = (scheme, platform) => ['xcodebuild', '-project', 'apple/HexGym.xcodeproj', '-scheme', scheme, '-destination', `generic/platform=${platform}`,
     '-derivedDataPath', 'apple/DerivedData', 'CODE_SIGNING_ALLOWED=NO', 'build']
-  assert.deepEqual(PARTS.app.map(c => c.name), ['build do app', 'build do Watch', 'testes do app'])
+  assert.deepEqual(PARTS.app.map(c => c.name), ['build do app', 'build do Watch', 'testes do app', 'testes do Watch'])
   assert.deepEqual(PARTS.app.slice(0, 2).map(c => [c.cmd, ...c.args]), [build('HexGym', 'iOS Simulator'), build('HexGymWatch', 'watchOS Simulator')])
-  assert.equal(PARTS.app[2].cmd, 'xcodebuild')
-  assert.equal(typeof PARTS.app[2].args, 'function')
-  assert.deepEqual(PARTS.app.map(c => c.env()), Array(3).fill({ DEVELOPER_DIR: '/x' }))
+  for (const tests of PARTS.app.slice(2)) {
+    assert.equal(tests.cmd, 'xcodebuild')
+    assert.equal(typeof tests.args, 'function')
+  }
+  assert.deepEqual(PARTS.app.map(c => c.env()), Array(4).fill({ DEVELOPER_DIR: '/x' }))
   assert.equal(Object.keys(PARTS).at(-1), 'app')
 })
 
@@ -471,8 +475,12 @@ test('the app part builds the app and the Watch without signing, then runs the H
 // o resumo gravado na pasta do --path, ou com erro, sem ele.
 const PICKED = 'C7976575-8AEE-427B-AB22-EB5C92AE5817'
 // O OWN é o simulador que uma sessão pede no HEXGYM_SIMULATOR (issue #168): um iPhone pelo
-// deviceTypeIdentifier, com outro nome e num iOS que não é o mais novo.
+// deviceTypeIdentifier, com outro nome e num iOS que não é o mais novo. O WATCH é o Apple Watch de
+// maior tela no watchOS mais novo, o que o pickSimulator escolhe, e o OWN_WATCH o que uma sessão pede
+// no HEXGYM_WATCH_SIMULATOR (issue #245), com outro nome e num watchOS que não é o mais novo.
 const OWN = 'E58B8EC6-613D-433B-895E-958478630AE5'
+const WATCH = '2B7C1D9E-46AA-4F0B-9C3D-5E6F7A8B9C46'
+const OWN_WATCH = '9D8C7B6A-0245-4A1B-8C2D-3E4F5A6B7C8D'
 const type = name => `com.apple.CoreSimulator.SimDeviceType.${name}`
 const SIMCTL = JSON.stringify({ devices: {
   'com.apple.CoreSimulator.SimRuntime.iOS-26-4': [
@@ -482,6 +490,13 @@ const SIMCTL = JSON.stringify({ devices: {
   'com.apple.CoreSimulator.SimRuntime.iOS-27-0': [
     { udid: '0E263758-BDC6-4924-930C-6D2FC92A545D', name: 'iPad (A16)', isAvailable: true, deviceTypeIdentifier: type('iPad-A16') },
     { udid: PICKED, name: 'iPhone 17 Pro', isAvailable: true, deviceTypeIdentifier: type('iPhone-17-Pro') },
+  ],
+  'com.apple.CoreSimulator.SimRuntime.watchOS-26-0': [
+    { udid: OWN_WATCH, name: 'HexGym-245-Watch', isAvailable: true, deviceTypeIdentifier: type('Apple-Watch-Series-11-42mm') },
+  ],
+  'com.apple.CoreSimulator.SimRuntime.watchOS-26-1': [
+    { udid: '1A2B3C4D-5E6F-4A7B-8C9D-0E1F2A3B4C42', name: 'Apple Watch Series 11 (42mm)', isAvailable: true, deviceTypeIdentifier: type('Apple-Watch-Series-11-42mm') },
+    { udid: WATCH, name: 'Apple Watch Series 11 (46mm)', isAvailable: true, deviceTypeIdentifier: type('Apple-Watch-Series-11-46mm') },
   ],
 } })
 const SUMMARY = JSON.stringify({ result: 'Failed', totalTestCount: 8, passedTests: 6, failedTests: 1, skippedTests: 1, expectedFailures: 0 })
@@ -544,17 +559,18 @@ test('an xcodebuild test that writes no result bundle counts zero, and its part 
 
 // A parte app de ponta a ponta, numa cópia do check.mjs com o xcode.mjs de verdade, que devolve o
 // DEVELOPER_DIR do ambiente, e o xcodebuild e o xcrun de mentira no começo do PATH. Os dois builds
-// não levam -resultBundlePath e contam zero; a rodada de testes vai para o iPhone que o pickSimulator
-// escolhe na lista do xcrun simctl, com -parallel-testing-enabled NO, e só ela conta: 6. Todas as
-// chamadas levam o mesmo DEVELOPER_DIR. O HEXGYM_SIMULATOR de quem roda os testes não entra: sem ele,
-// a escolha é a de sempre.
-const { HEXGYM_SIMULATOR: __, ...WITHOUT_SIMULATOR } = WITHOUT_CONTEXT
-test('the app part runs the two builds and the test run on the picked iPhone, and only the test run counts', t => {
+// não levam -resultBundlePath e contam zero; a rodada de testes do app vai para o iPhone que o
+// pickSimulator escolhe na lista do xcrun simctl, e a do Watch (issue #245) para o Apple Watch que ele
+// escolhe, as duas com -parallel-testing-enabled NO, e só elas contam: 6 cada uma. Todas as chamadas
+// levam o mesmo DEVELOPER_DIR. O HEXGYM_SIMULATOR e o HEXGYM_WATCH_SIMULATOR de quem roda os testes
+// não entram: sem eles, a escolha é a de sempre.
+const { HEXGYM_SIMULATOR: __, HEXGYM_WATCH_SIMULATOR: ___, ...WITHOUT_SIMULATOR } = WITHOUT_CONTEXT
+test('the app part runs the two builds and the test runs on the picked iPhone and Apple Watch, and only the test runs count', t => {
   const xcode = fakeXcode(t, { report: true })
   const env = { ...WITHOUT_SIMULATOR, ...xcode.env }
   const r = runPart(copiedCheck(t), 'app', env)
   assert.equal(r.status, 0, r.stderr)
-  assert.match(r.stdout, /\ntestes contados: app 6\nok\n$/)
+  assert.match(r.stdout, /\ntestes contados: app 12\nok\n$/)
   const calls = xcode.seen()
   assert.deepEqual(calls.map(c => [c.tool, c.argv[0], c.dev]), [
     ['xcodebuild', '-project', '/caminho/de/mentira'],
@@ -562,8 +578,11 @@ test('the app part runs the two builds and the test run on the picked iPhone, an
     ['xcrun', 'simctl', '/caminho/de/mentira'],
     ['xcodebuild', '-project', '/caminho/de/mentira'],
     ['xcrun', 'xcresulttool', '/caminho/de/mentira'],
+    ['xcrun', 'simctl', '/caminho/de/mentira'],
+    ['xcodebuild', '-project', '/caminho/de/mentira'],
+    ['xcrun', 'xcresulttool', '/caminho/de/mentira'],
   ])
-  const [app, watch, simctl, tests] = calls
+  const [app, watch, simctl, tests, , watchSimctl, watchTests] = calls
   const project = ['-project', 'apple/HexGym.xcodeproj'], derived = ['-derivedDataPath', 'apple/DerivedData']
   assert.deepEqual(app.argv, [...project, '-scheme', 'HexGym', '-destination', 'generic/platform=iOS Simulator', ...derived, 'CODE_SIGNING_ALLOWED=NO', 'build'])
   assert.deepEqual(watch.argv, [...project, '-scheme', 'HexGymWatch', '-destination', 'generic/platform=watchOS Simulator', ...derived, 'CODE_SIGNING_ALLOWED=NO', 'build'])
@@ -571,18 +590,23 @@ test('the app part runs the two builds and the test run on the picked iPhone, an
   const bundle = tests.argv.at(-2)
   assert.deepEqual(tests.argv, [...project, '-scheme', 'HexGym', '-destination', `id=${PICKED}`, ...derived, '-parallel-testing-enabled', 'NO', '-resultBundlePath', bundle, 'test'])
   assert.equal(tests.countFile, null)
+  assert.deepEqual(watchSimctl.argv, ['simctl', 'list', 'devices', 'available', '--json'])
+  const watchBundle = watchTests.argv.at(-2)
+  assert.deepEqual(watchTests.argv, [...project, '-scheme', 'HexGymWatch', '-destination', `id=${WATCH}`, ...derived, '-parallel-testing-enabled', 'NO', '-resultBundlePath', watchBundle, 'test'])
+  assert.equal(watchTests.countFile, null)
   assert.ok(app.countFile && watch.countFile, 'os builds são outro comando e recebem o arquivo da conta, em que nada grava')
 })
 
-// A parte app com o HEXGYM_SIMULATOR (issue #168): a rodada de testes vai para o simulador pedido, e
-// não para o iPhone do iOS mais novo. Um udid que não está na lista faz a parte falhar antes da rodada
-// de testes, com o udid e o comando que lista os simuladores, sem cair em outro aparelho.
-test('the app part runs the tests on the simulator in HEXGYM_SIMULATOR, and stops on one that does not fit', t => {
+// A parte app com o HEXGYM_SIMULATOR (issue #168) e o HEXGYM_WATCH_SIMULATOR (issue #245): cada rodada
+// de testes vai para o simulador pedido, e não para o aparelho do sistema mais novo. Um udid que não
+// serve faz a parte falhar antes da rodada de testes dele, com o udid e o comando que lista os
+// simuladores, sem cair em outro aparelho.
+test('the app part runs the tests on the simulators in HEXGYM_SIMULATOR and HEXGYM_WATCH_SIMULATOR, and stops on one that does not fit', t => {
   const xcode = fakeXcode(t, { report: true })
-  const own = runPart(copiedCheck(t), 'app', { ...WITHOUT_SIMULATOR, ...xcode.env, HEXGYM_SIMULATOR: OWN })
+  const own = runPart(copiedCheck(t), 'app', { ...WITHOUT_SIMULATOR, ...xcode.env, HEXGYM_SIMULATOR: OWN, HEXGYM_WATCH_SIMULATOR: OWN_WATCH })
   assert.equal(own.status, 0, own.stderr)
-  const tests = xcode.seen().find(c => c.tool === 'xcodebuild' && c.argv.at(-1) === 'test')
-  assert.equal(tests.argv[tests.argv.indexOf('-destination') + 1], `id=${OWN}`)
+  const runs = xcode.seen().filter(c => c.tool === 'xcodebuild' && c.argv.at(-1) === 'test')
+  assert.deepEqual(runs.map(c => c.argv[c.argv.indexOf('-destination') + 1]), [`id=${OWN}`, `id=${OWN_WATCH}`])
 
   const other = fakeXcode(t, { report: true })
   const missing = '3F0A9B1C-0000-4000-8000-000000000000'
@@ -591,4 +615,13 @@ test('the app part runs the tests on the simulator in HEXGYM_SIMULATOR, and stop
   assert.ok(r.stderr.includes(missing), r.stderr)
   assert.ok(r.stderr.includes('xcrun simctl list devices available'), r.stderr)
   assert.ok(!other.seen().some(c => c.tool === 'xcodebuild' && c.argv.at(-1) === 'test'), 'a rodada de testes não roda')
+
+  // Um iPhone no HEXGYM_WATCH_SIMULATOR: os testes do app rodam, e os do Watch não.
+  const phone = fakeXcode(t, { report: true })
+  const w = runPart(copiedCheck(t), 'app', { ...WITHOUT_SIMULATOR, ...phone.env, HEXGYM_WATCH_SIMULATOR: OWN })
+  assert.notEqual(w.status, 0)
+  assert.ok(w.stderr.includes(OWN) && w.stderr.includes('HEXGYM_WATCH_SIMULATOR'), w.stderr)
+  assert.match(w.stderr, /não é Apple Watch/)
+  const schemes = phone.seen().filter(c => c.tool === 'xcodebuild' && c.argv.at(-1) === 'test').map(c => c.argv[c.argv.indexOf('-scheme') + 1])
+  assert.deepEqual(schemes, ['HexGym'])
 })

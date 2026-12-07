@@ -50,6 +50,13 @@
 			remoteGlobalIDString = 6A6A55B5F7ACB6B351A420E8;
 			remoteInfo = HexGym;
 		};
+		69A396D72B879304512BBFF0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 709FB13DAB53DB8A6F091ABD /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6D46733017FDA782A3795D05;
+			remoteInfo = HexGymWatch;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -94,6 +101,7 @@
 		3EFE4DC36DBEC630D4BFE19F /* HexGymWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HexGymWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		415960F19844BF2F62DFBD2E /* HexGymWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HexGymWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		421E31AA8537C5C2CD8D74A0 /* HexGymTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HexGymTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C8A116FCB03528CA6A56D492 /* HexGymWatchTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HexGymWatchTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -120,6 +128,11 @@
 		54B85696700A2EA7361DCC2C /* HexGymTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = HexGymTests;
+			sourceTree = "<group>";
+		};
+		A369571870751AEFD4971F73 /* HexGymWatchTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HexGymWatchTests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -169,6 +182,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		9008801F1C625E55C8659D98 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -180,6 +200,7 @@
 				457D145E02D0379FCDD79639 /* HexGymWatch */,
 				4B4162986F701F9489A52BBB /* HexGymWatchWidgets */,
 				54B85696700A2EA7361DCC2C /* HexGymTests */,
+				A369571870751AEFD4971F73 /* HexGymWatchTests */,
 				63A820911F1A58DC1B3052B6 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -192,6 +213,7 @@
 				3EFE4DC36DBEC630D4BFE19F /* HexGymWatch.app */,
 				415960F19844BF2F62DFBD2E /* HexGymWatchWidgets.appex */,
 				421E31AA8537C5C2CD8D74A0 /* HexGymTests.xctest */,
+				C8A116FCB03528CA6A56D492 /* HexGymWatchTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -325,6 +347,29 @@
 			productReference = 421E31AA8537C5C2CD8D74A0 /* HexGymTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		398D84E76B1897A28921AB29 /* HexGymWatchTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 37126E3EC820A528BB4D51F4 /* Build configuration list for PBXNativeTarget "HexGymWatchTests" */;
+			buildPhases = (
+				054271FB2439E61FC4A6EDEF /* Sources */,
+				9008801F1C625E55C8659D98 /* Frameworks */,
+				E22FE402653EF8FAABB9AF9D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E235266A4883F20BD5C940EF /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A369571870751AEFD4971F73 /* HexGymWatchTests */,
+			);
+			name = HexGymWatchTests;
+			packageProductDependencies = (
+			);
+			productName = HexGymWatchTests;
+			productReference = C8A116FCB03528CA6A56D492 /* HexGymWatchTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -350,6 +395,10 @@
 					70974FB159B746D1CA087876 = {
 						CreatedOnToolsVersion = 27.2;
 						TestTargetID = 6A6A55B5F7ACB6B351A420E8;
+					};
+					398D84E76B1897A28921AB29 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = 6D46733017FDA782A3795D05;
 					};
 				};
 			};
@@ -381,6 +430,7 @@
 				6D46733017FDA782A3795D05 /* HexGymWatch */,
 				6D484FCFC9030353546C4326 /* HexGymWatchWidgets */,
 				70974FB159B746D1CA087876 /* HexGymTests */,
+				398D84E76B1897A28921AB29 /* HexGymWatchTests */,
 			);
 		};
 /* End PBXProject section */
@@ -415,6 +465,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		77E4D3566CB921FAC190BB1C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E22FE402653EF8FAABB9AF9D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -459,6 +516,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		054271FB2439E61FC4A6EDEF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -481,6 +545,11 @@
 			isa = PBXTargetDependency;
 			target = 6A6A55B5F7ACB6B351A420E8 /* HexGym */;
 			targetProxy = 25D3DFFAF372A8B03A9ECF81 /* PBXContainerItemProxy */;
+		};
+		E235266A4883F20BD5C940EF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6D46733017FDA782A3795D05 /* HexGymWatch */;
+			targetProxy = 69A396D72B879304512BBFF0 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -739,6 +808,32 @@
 			};
 			name = Release;
 		};
+		B970864387FE32AB6C8FB361 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = app.hexgym.watchkitapp.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HexGymWatch.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HexGymWatch";
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Debug;
+		};
+		5A5E2871933CCE47B6853CE7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = app.hexgym.watchkitapp.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				TARGETED_DEVICE_FAMILY = 4;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/HexGymWatch.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/HexGymWatch";
+				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -792,6 +887,15 @@
 			buildConfigurations = (
 				D2E04B65227E84F945D1344E /* Debug */,
 				DB2259531364F67F8598FFEC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		37126E3EC820A528BB4D51F4 /* Build configuration list for PBXNativeTarget "HexGymWatchTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B970864387FE32AB6C8FB361 /* Debug */,
+				5A5E2871933CCE47B6853CE7 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
