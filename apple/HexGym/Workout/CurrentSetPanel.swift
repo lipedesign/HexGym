@@ -131,7 +131,7 @@ private struct SecondsStepper: View {
 
 // O fundo do painel fixo: o preto da tela, e em cima dele uma passagem de 24 pt do transparente ao preto,
 // para o que rola por baixo sumir sem uma linha dura.
-private struct PanelBackground: View {
+struct PanelBackground: View {
   var body: some View {
     Color.black
       .overlay(alignment: .top) {
