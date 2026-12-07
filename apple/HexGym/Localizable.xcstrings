@@ -616,6 +616,17 @@
         }
       }
     },
+    "Body weight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peso corporal"
+          }
+        }
+      }
+    },
     "Bold Text" : {
       "localizations" : {
         "pt-BR" : {
@@ -812,6 +823,17 @@
         }
       }
     },
+    "Couldn't delete the workout." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não deu para excluir o treino."
+          }
+        }
+      }
+    },
     "Couldn't open the exercise." : {
       "localizations" : {
         "pt-BR" : {
@@ -930,6 +952,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apagar"
+          }
+        }
+      }
+    },
+    "Delete workout" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Excluir treino"
+          }
+        }
+      }
+    },
+    "Delete workout?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Excluir treino?"
           }
         }
       }
@@ -1823,6 +1867,17 @@
         }
       }
     },
+    "No date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem data"
+          }
+        }
+      }
+    },
     "No exercises" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1852,6 +1907,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nenhum filtro ligado"
+          }
+        }
+      }
+    },
+    "No workouts yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum treino ainda"
           }
         }
       }
@@ -2412,6 +2478,17 @@
         }
       }
     },
+    "Session note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nota da sessão"
+          }
+        }
+      }
+    },
     "Set %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2922,6 +2999,28 @@
         }
       }
     },
+    "This removes it from your history for good." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isso remove o treino definitivamente do seu histórico."
+          }
+        }
+      }
+    },
+    "This workout is no longer in your history." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este treino não está mais no histórico."
+          }
+        }
+      }
+    },
     "Three sessions, the whole body each time." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3103,6 +3202,17 @@
         }
       }
     },
+    "Volume" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume"
+          }
+        }
+      }
+    },
     "Warm-up %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3198,6 +3308,17 @@
         }
       }
     },
+    "with a record" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "com recorde"
+          }
+        }
+      }
+    },
     "Workout" : {
       "localizations" : {
         "pt-BR" : {
@@ -3250,6 +3371,7 @@
       }
     },
     "Your finished workouts will show up here." : {
+      "extractionState" : "manual",
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
