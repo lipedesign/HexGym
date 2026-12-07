@@ -53,6 +53,29 @@ public struct Me: Codable, Equatable, Sendable {
   public let token: String?
 }
 
+// O token é a chave da conta no servidor (escolha 3 do plano da 5A), e as telas registram erros: o
+// texto de um Pairing ou de um Me, num "\(pairing)", num print ou num dump, mostra a conta e
+// "token: <oculto>". O dump não lê o description, e sim o Mirror, por isso o customMirror também.
+private let hiddenToken = "<oculto>"
+
+extension Pairing: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+  public var description: String { "Pairing(user: \(String(reflecting: user)), token: \(hiddenToken))" }
+  public var debugDescription: String { description }
+  public var customMirror: Mirror {
+    Mirror(self, children: ["user": user, "token": hiddenToken], displayStyle: .struct)
+  }
+}
+
+extension Me: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+  // Sem token renovado, "token: nil", como o texto de sempre.
+  private var shownToken: String? { token == nil ? nil : hiddenToken }
+  public var description: String { "Me(user: \(String(reflecting: user)), token: \(shownToken ?? "nil"))" }
+  public var debugDescription: String { description }
+  public var customMirror: Mirror {
+    Mirror(self, children: ["user": user, "token": shownToken as Any], displayStyle: .struct)
+  }
+}
+
 public struct DataReply: Equatable, Sendable {
   // O documento como veio, ou nil quando a conta ainda não tem um.
   public let state: Data?

@@ -1,7 +1,8 @@
-// Os testes do OpenGymClient (Task 5 do plano da fase 5A). Os dois primeiros usam o StubProtocol, com
-// respostas inventadas, um host por teste: o 500 e a recusa do gzip, que o servidor de verdade não dá
-// quando se quer. Os outros oito falam com o openGym de verdade, o opengym-test-server.mjs, um por
-// teste, com um código pedido ao control antes de cada pareamento.
+// Os testes do OpenGymClient (Task 5 do plano da fase 5A). Os três primeiros usam o StubProtocol, com
+// respostas inventadas, um host por teste: o 500, a recusa do gzip e o gzip aceito, que o servidor de
+// verdade não dá quando se quer (o aceito, só o 1.4.6; issue #255). O quarto não fala com servidor
+// nenhum: o token fora do texto do Pairing e do Me. Os outros oito falam com o openGym de verdade, o
+// opengym-test-server.mjs, um por teste, com um código pedido ao control antes de cada pareamento.
 //
 //   DEVELOPER_DIR=$(node scripts/hexgym/xcode.mjs --swift) swift test $(node scripts/hexgym/xcode.mjs --swift-test-flags) \
 //     --package-path apple/Packages/HexSync
@@ -74,6 +75,65 @@ import HexSync
 
     #expect(try await client.put(body, gzip: true) == .ok(rev: 4, wid: "w4"))
     #expect(seen.value.map(\.gzip) == [true, false, false])
+  }
+
+  // Um servidor que lê o gzip (o openGym 1.4.6) responde 200 ao corpo em gzip: o envio sai num pedido
+  // só, o corpo descomprimido é o enviado, o gzipRefused fica falso, e o envio seguinte vai em gzip.
+  @Test func gzipAcceptedIsOneRequest() async throws {
+    let address = try ServerAddress(typing: "https://gzip-accepted.invalid")
+    struct Seen: Sendable { let gzip: Bool; let body: Data; let type: String?; let auth: String? }
+    let seen = Locked<[Seen]>([])
+    StubProtocol.register(StubProtocol.key(address.url)) { request, body in
+      seen.change { $0.append(Seen(gzip: request.value(forHTTPHeaderField: "Content-Encoding") == "gzip", body: body,
+                                   type: request.value(forHTTPHeaderField: "Content-Type"),
+                                   auth: request.value(forHTTPHeaderField: "Authorization"))) }
+      return .init(status: 200, body: Self.ok)
+    }
+    defer { StubProtocol.remove(StubProtocol.key(address.url)) }
+    let client = OpenGymClient(address: address, token: "t", session: StubProtocol.session)
+    let body = try Self.putBody(["workouts": [["id": "w1", "d": "2026-12-07"]]], baseRev: 3)
+
+    #expect(try await client.put(body, gzip: true) == .ok(rev: 4, wid: "w4"))
+    let first = seen.value
+    try #require(first.count == 1)
+    #expect(first[0].gzip)
+    #expect(first[0].body != body)
+    #expect(try gunzip(first[0].body) == body)
+    #expect(first[0].type == "application/json" && first[0].auth == "Bearer t")
+    #expect(await client.gzipRefused == false)
+
+    #expect(try await client.put(body, gzip: true) == .ok(rev: 4, wid: "w4"))
+    #expect(seen.value.map(\.gzip) == [true, true])
+  }
+
+  // O token é a chave da conta (escolha 3 do plano da 5A): o texto e o dump de um Pairing e de um Me
+  // mostram a conta e "token: <oculto>", nunca o token, para ele não sair num registro de erro.
+  @Test func tokenStaysOutOfDescriptions() throws {
+    let token = "u-teste:1799999999999:0:b.assinatura-secreta"
+    let user = #"{"id":"u-teste","name":"Pessoa de teste"}"#
+    let pairing = try JSONDecoder().decode(Pairing.self, from: Data(#"{"token":"\#(token)","user":\#(user)}"#.utf8))
+    let renewed = try JSONDecoder().decode(Me.self, from: Data(#"{"token":"\#(token)","user":\#(user)}"#.utf8))
+    let plain = try JSONDecoder().decode(Me.self, from: Data(#"{"user":\#(user)}"#.utf8))
+    #expect(pairing.token == token && renewed.token == token && plain.token == nil)
+
+    func texts<T>(_ value: T) -> [String] {
+      var dumped = ""
+      dump(value, to: &dumped)
+      return [String(describing: value), String(reflecting: value), "\(value)", dumped,
+              String(describing: [value]), String(reflecting: Optional(value))]
+    }
+    for (name, value) in [("Pairing", texts(pairing)), ("Me renovado", texts(renewed))] {
+      for text in value {
+        #expect(!text.contains(token), "\(name): \(text)")
+        #expect(!text.contains("assinatura-secreta"), "\(name): \(text)")
+        #expect(text.contains("<oculto>"), "\(name): \(text)")
+        #expect(text.contains("Pessoa de teste"), "\(name): \(text)")
+      }
+    }
+    for text in texts(plain) {
+      #expect(!text.contains("<oculto>"), "Me sem token: \(text)")
+      #expect(text.contains("Pessoa de teste"), "Me sem token: \(text)")
+    }
   }
 
   // O código digitado dá o token e a conta, e o cliente passa a usar o token.
