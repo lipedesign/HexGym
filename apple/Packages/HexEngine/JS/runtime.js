@@ -10,6 +10,7 @@ import * as actions from './actions.js'
 import * as library from './library.js'
 import * as numbers from './numbers.js'
 import * as measure from './measure.js'
+import * as motivation from './motivation.js'
 import * as plans from './plans.js'
 import * as session from './session.js'
 import * as weight from './weight.js'
@@ -150,6 +151,31 @@ export function programme(id, now) {
 
 export function rotation(now) {
   return JSON.stringify(plans.rotation(opened(), now))
+}
+
+// Os desafios do mês, as medalhas, os módulos, o lembrete e o empurrão, e o status da academia
+// (motivation.js), sem mudar nada: os desafios do mês local do now (ms), a estante das medalhas, os
+// módulos, as notificações dos próximos days dias a partir do now, e o que o lembrete de academia precisa
+// saber no now, com as duas preferências do aparelho (leaveGym, true, false ou null, e graceMin, em
+// minutos). As ações deles são as challenges.*, module.* e reminder.set do apply.
+export function challenges(now) {
+  return JSON.stringify(motivation.challenges(opened(), now))
+}
+
+export function medals() {
+  return JSON.stringify(motivation.medals(opened()))
+}
+
+export function modules() {
+  return JSON.stringify(motivation.modules(opened()))
+}
+
+export function reminderPlan(now, days) {
+  return JSON.stringify(motivation.reminderPlan(opened(), now, days))
+}
+
+export function gymStatus(now, leaveGym, graceMin) {
+  return JSON.stringify(motivation.gymStatus(opened(), now, leaveGym, graceMin))
 }
 
 // O treino em andamento (session.js), com o controlador do openGym e o carimbo do update(). Recebe o

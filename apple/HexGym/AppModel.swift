@@ -186,7 +186,8 @@ import os
          .programmeNew, .programmeRename, .programmeWeeks, .programmeUseCurrentPlan, .programmeWeek, .programmeCopyWeek,
          .programmeDelete, .programmeStart, .programmePause, .programmeResume, .programmeEnd, .programmeRepeat,
          .scheduleMode, .rotationSave, .rotationStart, .rotationStop, .rotationRestart,
-         .overrideBalance, .setStreakRule, .setCardioGoals:
+         .overrideBalance, .setStreakRule, .setCardioGoals,
+         .challengesSync, .challengesHide, .moduleSet, .modulePreset, .reminderSet:
       false
     }
   }

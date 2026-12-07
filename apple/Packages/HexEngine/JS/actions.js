@@ -45,6 +45,7 @@ import { FORMULAS, formulaOf } from '../../../../frontend/src/lib/onerm.js'
 import { overrideKey, withOverride } from '../../../../frontend/src/lib/structuralBalance.js'
 import { TEMPLATES } from '../../../../frontend/src/lib/structuralBalanceTemplates.js'
 import { templateIdOf } from './numbers.js'
+import { MOTIVATION_ACTIONS } from './motivation.js'
 
 // Os limites do slot.update. O openGym não tem teto (o salvar da sheet só faz Math.max(1, ...)):
 // estes são escolha recomendada, com a delegação do Lipe de 03/11/2026. Só um valor novo é
@@ -741,11 +742,17 @@ const OWN_ACTIONS = {
   },
 }
 
-// As ações do documento: as daqui e as dos programas e do rodízio (PLAN_ACTIONS do plans.js, Task 1
-// do plano da fase 5C), com o mesmo rascunho e o mesmo carimbo. Um tipo nos dois mapas é erro de quem
-// escreveu, e o motor nem carrega.
-for (const type of Object.keys(PLAN_ACTIONS)) if (Object.hasOwn(OWN_ACTIONS, type)) throw new Error(`HexEngine: a ação ${type} está duas vezes`)
-const ACTIONS = { ...OWN_ACTIONS, ...PLAN_ACTIONS }
+// As ações do documento: as daqui, as dos programas e do rodízio (PLAN_ACTIONS do plans.js, Task 1 do
+// plano da fase 5C) e as dos desafios, dos módulos e do lembrete (MOTIVATION_ACTIONS do motivation.js,
+// Task 2), com o mesmo rascunho e o mesmo carimbo. Um tipo em dois mapas é erro de quem escreveu, e o
+// motor nem carrega.
+const ACTIONS = {}
+for (const map of [OWN_ACTIONS, PLAN_ACTIONS, MOTIVATION_ACTIONS]) {
+  for (const type of Object.keys(map)) {
+    if (Object.hasOwn(ACTIONS, type)) throw new Error(`HexEngine: a ação ${type} está duas vezes`)
+    ACTIONS[type] = map[type]
+  }
+}
 
 // Se o rascunho saiu diferente do documento de antes. O campo que a ação nem leu continua o mesmo
 // objeto (draftOf), e só os lidos são comparados pelo texto.

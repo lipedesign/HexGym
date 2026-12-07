@@ -213,6 +213,17 @@ public enum EngineAction: Encodable, Sendable {
   case overrideBalance(roleId: String, exerciseId: String?)
   case setStreakRule(rule: String, today: String?)
   case setCardioGoals([CardioGoal])
+  // Os desafios, os módulos e o lembrete (motivation.js e Motivation.swift, Task 2 do plano da fase 5C).
+  // O month é o "AAAA-MM" da leitura challenges(now:), até o mês de agora: o challengesSync guarda os
+  // desafios do mês na primeira vez e os feitos novos (só onde o cartão aparece), e o challengesHide
+  // esconde o cartão até o mês seguinte. O moduleSet recebe um id dos módulos do openGym (outro é
+  // TypeError) e o modulePreset, training, body ou all. O reminderSet grava o lembrete inteiro, com a hora
+  // em "HH:MM".
+  case challengesSync(month: String)
+  case challengesHide(month: String)
+  case moduleSet(id: String, on: Bool)
+  case modulePreset(String)
+  case reminderSet(on: Bool, time: String, nudge: Bool, tone: NudgeTone)
 
   private enum Keys: String, CodingKey {
     case type, name, id, glyph, from, to, snapshot, routineId, roleId, exerciseIds, at, index, exerciseId, fields, day, routineIds, planId
@@ -221,6 +232,7 @@ public enum EngineAction: Encodable, Sendable {
     case d, w, undo, targetW, rateGoal, bw
     case rule, today, goals
     case values, note, enabled, unit
+    case month, on, preset, time, nudge, tone
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -345,6 +357,17 @@ public enum EngineAction: Encodable, Sendable {
       try type("streakRule.set"); try c.encode(rule, forKey: .rule); try c.encodeIfPresent(today, forKey: .today)
     case .setCardioGoals(let goals):
       try type("cardioGoals.set"); try c.encode(goals, forKey: .goals)
+    case .challengesSync(let month):
+      try type("challenges.sync"); try c.encode(month, forKey: .month)
+    case .challengesHide(let month):
+      try type("challenges.hide"); try c.encode(month, forKey: .month)
+    case .moduleSet(let id, let on):
+      try type("module.set"); try c.encode(id, forKey: .id); try c.encode(on, forKey: .on)
+    case .modulePreset(let preset):
+      try type("module.preset"); try c.encode(preset, forKey: .preset)
+    case .reminderSet(let on, let time, let nudge, let tone):
+      try type("reminder.set"); try c.encode(on, forKey: .on); try c.encode(time, forKey: .time); try c.encode(nudge, forKey: .nudge)
+      try c.encode(tone, forKey: .tone)
     }
   }
 
