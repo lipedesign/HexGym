@@ -33,6 +33,12 @@
 //                    app grava (HexEngine.document), num treino começado pelo start do controlador;
 //   leituras         a mediana do HexEngine.activeWorkout e do HexEngine.liveActivity depois de cada
 //                    uma dessas séries, o que a tela lê em seguida, só para registro;
+//   resumo inteiro   o primeiro HexEngine.watchSnapshot do treino começado, o resumo que o iPhone manda
+//                    ao Apple Watch (watch.js, Task 2 do plano da fase 4), sem nada guardado: o ready
+//                    com todas as rotinas, o last e o best de cada exercício, o corte em 48 KB e o
+//                    texto em ASCII;
+//   resumo da série  a mediana do HexEngine.watchSnapshot depois de cada uma dessas séries, com o ready,
+//                    o last e o best guardados de antes, o resumo que vai ao Watch a cada série;
 //   fatigue          o fatigueOf do histórico, só para registro;
 //   structuredClone  se a cópia de um objeto com Date, Map, Set e referência circular é igual ao
 //                    original e não é o mesmo objeto.
@@ -42,7 +48,9 @@
 // evaluate + idioma + restore até 300 ms e tick até 30 ms. As da biblioteca (Task 4 do plano da fase
 // 2, escolha recomendada, com a delegação do Lipe de 03/11/2026, tiradas do toque de 100 ms): o
 // catálogo até 400 ms e a busca até 100 ms, a primeira e a de depois do restore (Task 5), e as duas
-// também ao reabrir com outros apelidos (Task 9). Fora delas, o script sai com 1. A descompressão dos
+// também ao reabrir com outros apelidos (Task 9). As do resumo do Watch (Task 2 do plano da fase 4,
+// Restrições globais, "Desempenho"): o resumo de depois de uma série até 30 ms, como o tick, e o
+// primeiro, com todas as rotinas, até 150 ms. Fora delas, o script sai com 1. A descompressão dos
 // pacotes, que no app é do Swift, fica fora da medida do jsc.
 //
 // Chamado pelo scripts/hexgym/check.mjs, na parte load, ele grava no arquivo que o check.mjs passa
@@ -77,9 +85,17 @@ const OPEN_MS = 300
 const TICK_MS = 30
 const CATALOGUE_MS = 400
 const SEARCH_MS = 100
+// O resumo do Watch (Task 2 do plano da fase 4): o de depois de uma série e o primeiro, sem nada guardado.
+const SNAPSHOT_TICK_MS = 30
+const SNAPSHOT_FULL_MS = 150
+// As preferências do Watch do resumo medido: os padrões do openGym, com o Saúde ligado (WatchExtras).
+const WATCH_EXTRAS = { enabled: true, health: true, restHaptics: true, crown: 'reps', show: {}, discarded: [], acked: [], restAt: 0 }
 // A busca da medida: o nome do supino em pt-BR, que o founder procura.
 const QUERY = 'supino'
-const METAS = ['evaluate + idioma + restore', 'tick', 'catálogo', 'busca', 'busca depois do restore', 'reabrir com outros apelidos', 'structuredClone']
+const METAS = [
+  'evaluate + idioma + restore', 'tick', 'catálogo', 'busca', 'busca depois do restore', 'reabrir com outros apelidos', 'structuredClone',
+  'resumo do Watch depois de uma série', 'primeiro resumo do Watch',
+]
 // A variável em que o check.mjs passa o arquivo da conta (o COUNT_FILE de lá).
 const COUNT_FILE = 'HEXGYM_CHECK_COUNT_FILE'
 
@@ -154,6 +170,10 @@ export function overBudget(results, slack = 1) {
       + `busca ${round(results.searchAfterAliases)} ms (meta ${round(SEARCH_MS * slack)})`)
   }
   if (results.structuredClone !== true) over.push('structuredClone diferente no JavaScriptCore')
+  if (!(results.snapshotTick <= SNAPSHOT_TICK_MS * slack)) {
+    over.push(`resumo do Watch depois de uma série: ${round(results.snapshotTick)} ms (meta ${round(SNAPSHOT_TICK_MS * slack)})`)
+  }
+  if (!(results.snapshotFull <= SNAPSHOT_FULL_MS * slack)) over.push(`primeiro resumo do Watch: ${round(results.snapshotFull)} ms (meta ${round(SNAPSHOT_FULL_MS * slack)})`)
   return over
 }
 
@@ -167,7 +187,7 @@ const median = xs => {
 // chama com os caminhos do script e do documento, o número de séries, os caminhos dos dois pacotes de
 // idioma (o do idioma vazio para o inglês), o idioma e o texto da busca. Por isso ela só usa o que tem dentro dela e o
 // que o jsc oferece (load, readFile, preciseTime, print e printErr).
-function measure(enginePath, docPath, ticks, enPath, langPath, tag, query) {
+function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, extrasJson) {
   // O jsc não tem console; o app terá o do Swift (Task 7). Aqui ele vai para o stderr, e a saída
   // fica só com o JSON do fim.
   const say = (...a) => printErr(a.map(String).join(' '))
@@ -242,6 +262,14 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query) {
   if (S.active) HexEngine.sessionApply(JSON.stringify({ type: 'discard' }), Date.now())
   HexEngine.sessionApply(JSON.stringify({ type: 'start', routineIds: [longest.id], id: 'treino-da-carga' }), Date.now())
 
+  // O primeiro resumo do Watch do treino, sem nada guardado, depois do sid de cada série, como o
+  // iPhone faz antes de mandar (Task 5 do plano da fase 4).
+  HexEngine.watchSetIds(Date.now())
+  t = preciseTime()
+  const snapshotText = HexEngine.watchSnapshot(extrasJson, Date.now())
+  const snapshotFull = ms(t, preciseTime())
+  if (!JSON.parse(snapshotText).active) throw new Error('o primeiro resumo do Watch veio sem o treino')
+
   // As séries, na ordem do treino, uma marcada por vez pelo set.mark do controlador, como o toque em
   // "Série feita": a ação, o carimbo e o texto que o app grava (HexEngine.document). Depois de cada
   // uma, só para registro, as duas leituras que a tela faz em seguida: o treino em andamento e a
@@ -251,6 +279,7 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query) {
   S.active.entries.forEach((e, i) => e.sets.forEach((_, j) => order.push([i, j])))
   const times = []
   const reads = []
+  const snapshots = []
   for (const [i, j] of order.slice(0, ticks)) {
     t = preciseTime()
     HexEngine.sessionApply(JSON.stringify({ type: 'set.mark', entry: i, set: j, done: true }), Date.now())
@@ -260,6 +289,9 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query) {
     HexEngine.activeWorkout(Date.now())
     HexEngine.liveActivity(Date.now())
     reads.push(ms(t, preciseTime()))
+    t = preciseTime()
+    HexEngine.watchSnapshot(extrasJson, Date.now())
+    snapshots.push(ms(t, preciseTime()))
   }
   S = JSON.parse(HexEngine.document())
   const marked = S.active.entries.reduce((n, e) => n + e.sets.filter(x => x.done).length, 0)
@@ -292,6 +324,7 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query) {
 
   print(JSON.stringify({
     evaluate, language, restore, tick: median(times), reads: median(reads), fatigue, catalogue, search, searchAfterRestore, catalogueAfterAliases, searchAfterAliases,
+    snapshotTick: median(snapshots), snapshotFull, snapshotBytes: snapshotText.length,
     structuredClone: same(original, copy),
     workouts: S.workouts.length, ticks: times.length, listed, found,
   }))
@@ -300,7 +333,7 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query) {
 // Uma rodada: um processo novo do jsc, sem JIT. Devolve o que ela mediu; um jsc que falha, ou uma
 // medição que não veio inteira, lança o erro.
 function runJsc(jsc, files) {
-  const r = spawnSync(jsc, ['--useJIT=false', files.measure, '--', files.engine, files.doc, String(TICKS), files.en, files.lang, files.tag, QUERY], {
+  const r = spawnSync(jsc, ['--useJIT=false', files.measure, '--', files.engine, files.doc, String(TICKS), files.en, files.lang, files.tag, QUERY, JSON.stringify(WATCH_EXTRAS)], {
     encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 120000,
   })
   if (r.error) throw new Error(`não deu para rodar o jsc: ${r.error.message}`)
@@ -314,7 +347,7 @@ function runJsc(jsc, files) {
   } catch {
     throw new Error(`o jsc não deu o JSON da medição:\n${said}`)
   }
-  for (const k of ['evaluate', 'language', 'restore', 'tick', 'reads', 'fatigue', 'catalogue', 'search', 'searchAfterRestore', 'catalogueAfterAliases', 'searchAfterAliases']) {
+  for (const k of ['evaluate', 'language', 'restore', 'tick', 'reads', 'fatigue', 'catalogue', 'search', 'searchAfterRestore', 'catalogueAfterAliases', 'searchAfterAliases', 'snapshotTick', 'snapshotFull']) {
     if (!Number.isFinite(out[k])) throw new Error(`a medição do jsc veio sem ${k}: ${line}`)
   }
   if (typeof out.structuredClone !== 'boolean' || out.ticks !== TICKS) throw new Error(`a medição do jsc veio incompleta: ${line}`)
@@ -340,6 +373,8 @@ function table(results, runs, { total, slack, tag }) {
     ['catálogo ao reabrir com outros apelidos', ms(results.catalogueAfterAliases), each('catalogueAfterAliases'), meta(CATALOGUE_MS)],
     [`busca ("${QUERY}", logo depois desse catálogo)`, ms(results.searchAfterAliases), each('searchAfterAliases'), meta(SEARCH_MS)],
     ['structuredClone', results.structuredClone ? 'igual nas 5' : 'diferente', runs.map(r => (r.structuredClone ? 'igual' : 'diferente')).join(', '), 'igual'],
+    [`primeiro resumo do Watch (${results.snapshotBytes} bytes, sem nada guardado)`, ms(results.snapshotFull), each('snapshotFull'), meta(SNAPSHOT_FULL_MS)],
+    [`resumo do Watch depois de uma série (mediana de ${TICKS})`, ms(results.snapshotTick), each('snapshotTick'), meta(SNAPSHOT_TICK_MS)],
   ]
   return [
     `O motor no jsc do macOS sem JIT (--useJIT=false), com ${total} treinos no histórico e o idioma ${tag}, neste Mac (${os.cpus()[0]?.model ?? 'processador desconhecido'}):`,
@@ -410,7 +445,7 @@ export async function main(argv = [], { jsc = JSC, env = process.env } = {}) {
     fs.writeFileSync(files.en, unpacked('en'))
     if (files.lang) fs.writeFileSync(files.lang, unpacked(tag))
     fs.writeFileSync(files.doc, JSON.stringify(padHistory(buildDemoState(), total)))
-    fs.writeFileSync(files.measure, `${measure.toString()}\nmeasure(arguments[0], arguments[1], Number(arguments[2]), arguments[3], arguments[4], arguments[5], arguments[6])\n`)
+    fs.writeFileSync(files.measure, `${measure.toString()}\nmeasure(arguments[0], arguments[1], Number(arguments[2]), arguments[3], arguments[4], arguments[5], arguments[6], arguments[7])\n`)
     const runs = []
     for (let i = 0; i < RUNS; i++) runs.push(runJsc(jsc, files))
     const bad = runs.find(r => r.workouts !== total)
@@ -427,6 +462,9 @@ export async function main(argv = [], { jsc = JSC, env = process.env } = {}) {
       searchAfterRestore: median(runs.map(r => r.searchAfterRestore)),
       catalogueAfterAliases: median(runs.map(r => r.catalogueAfterAliases)),
       searchAfterAliases: median(runs.map(r => r.searchAfterAliases)),
+      snapshotTick: median(runs.map(r => r.snapshotTick)),
+      snapshotFull: median(runs.map(r => r.snapshotFull)),
+      snapshotBytes: runs[0].snapshotBytes,
       listed: runs[0].listed,
       structuredClone: runs.every(r => r.structuredClone),
     }
