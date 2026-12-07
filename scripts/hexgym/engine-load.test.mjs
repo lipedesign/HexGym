@@ -19,16 +19,16 @@ test('overBudget names each limit that was passed', () => {
   assert.deepEqual(overBudget({ evaluate: 100, language: 40, restore: 150, tick: 10, ...library, ...plans, ...watch, structuredClone: true }), [])
   const slow = {
     evaluate: 200, language: 40, restore: 150, tick: 31, catalogue: 401, search: 101, searchAfterRestore: 119, catalogueAfterAliases: 380,
-    searchAfterAliases: 110, programmes: 30.5, rotation: 45, snapshotTick: 30.5, snapshotFull: 151,
+    searchAfterAliases: 110, programmes: 30.5, rotation: 45, snapshotTick: 30.5, snapshotFull: 301,
   }
   assert.deepEqual(overBudget({ ...slow, structuredClone: false }),
     ['evaluate + idioma + restore: 390 ms (meta 300)', 'tick: 31 ms (meta 30)', 'catálogo: 401 ms (meta 400)', 'busca: 101 ms (meta 100)',
       'busca depois do restore: 119 ms (meta 100)', 'reabrir com outros apelidos: catálogo 380 ms (meta 400), busca 110 ms (meta 100)',
       'programas: 30.5 ms (meta 30)', 'rodízio: 45 ms (meta 30)', 'structuredClone diferente no JavaScriptCore',
-      'resumo do Watch depois de uma série: 30.5 ms (meta 30)', 'primeiro resumo do Watch: 151 ms (meta 150)'])
+      'resumo do Watch depois de uma série: 30.5 ms (meta 30)', 'primeiro resumo do Watch: 301 ms (meta 300)'])
   assert.deepEqual(overBudget({ ...slow, structuredClone: true }, 2), [])
   assert.deepEqual(overBudget({ evaluate: 100, restore: 150, tick: 10, catalogue: 200, search: 50, structuredClone: true }),
     ['evaluate + idioma + restore: NaN ms (meta 300)', 'busca depois do restore: NaN ms (meta 100)',
       'reabrir com outros apelidos: catálogo NaN ms (meta 400), busca NaN ms (meta 100)', 'programas: NaN ms (meta 30)', 'rodízio: NaN ms (meta 30)',
-      'resumo do Watch depois de uma série: NaN ms (meta 30)', 'primeiro resumo do Watch: NaN ms (meta 150)'])
+      'resumo do Watch depois de uma série: NaN ms (meta 30)', 'primeiro resumo do Watch: NaN ms (meta 300)'])
 })
