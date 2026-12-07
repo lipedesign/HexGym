@@ -32,6 +32,12 @@ import { DAILY_MODES, addWeighIn, cleanTime, dailyModeOf, defaultTimeFor, editWe
 import { rateCorridor } from '../../../../frontend/src/lib/bodyweight.js'
 import { bwMax, dayOfMs, editTimeFor, unitOf, validDay } from './weight.js'
 import { PLAN_ACTIONS } from './plans.js'
+import { RULE_IDS, setStreakRule } from '../../../../frontend/src/lib/streak-rule.js'
+import { CARDIO_KINDS, GOALS_MAX, GOAL_MAX, unitsOf, withCardioGoals } from '../../../../frontend/src/lib/cardio-goals.js'
+import { FORMULAS, formulaOf } from '../../../../frontend/src/lib/onerm.js'
+import { overrideKey, withOverride } from '../../../../frontend/src/lib/structuralBalance.js'
+import { TEMPLATES } from '../../../../frontend/src/lib/structuralBalanceTemplates.js'
+import { templateIdOf } from './numbers.js'
 
 // Os limites do slot.update. O openGym não tem teto (o salvar da sheet só faz Math.max(1, ...)):
 // estes são escolha recomendada, com a delegação do Lipe de 03/11/2026. Só um valor novo é
@@ -132,6 +138,13 @@ const SETTINGS = {
   // pesagens nele (o bwDaily, Ajustes, Unidades: 'first', 'avg' ou 'last'). Task 1 da frente B.
   weighIn: v => typeof v === 'boolean',
   bwDaily: v => DAILY_MODES.includes(v),
+  // Os ajustes dos números (Task 3 da frente B): a medida do mapa de atividade (o onMetricChange do
+  // views/Stats.jsx, linha 980), a fórmula do 1RM (o que o formulaOf do onerm.js aceita, chave própria
+  // de FORMULAS ou 'weighted') e o modelo do equilíbrio estrutural (chave própria de TEMPLATES, como o
+  // views/StructuralBalance.jsx, linha 34).
+  heatmapMetric: v => v === 'time' || v === 'vol',
+  oneRmFormula: v => v === 'weighted' || (typeof v === 'string' && Object.hasOwn(FORMULAS, v)),
+  balanceTemplate: v => typeof v === 'string' && Object.hasOwn(TEMPLATES, v),
 }
 
 // O peso do corpo de uma ação, na unidade do perfil: arredondado a 0,1 e conferido como o salvar do
@@ -463,6 +476,51 @@ const OWN_ACTIONS = {
       s.active.bw = bw
     },
   },
+  // O exercício de um papel do equilíbrio estrutural, no modelo do perfil, ou null para voltar ao do
+  // modelo: o setOverride do views/StructuralBalance.jsx (linhas 38 a 41), com o withOverride, que
+  // guarda a escolha com a hora (o now da ação) para a sincronização.
+  'balance.override': {
+    run(s, a, prev, now) {
+      const tpl = TEMPLATES[templateIdOf(prev)]
+      const roleId = text(a, 'roleId')
+      const role = tpl.roles.find(r => r.id === roleId)
+      need(role, a.type, `o modelo ${tpl.id} não tem o papel ${roleId}`)
+      need('exerciseId' in a, a.type, 'falta o exerciseId')
+      const exId = a.exerciseId === null ? null : exerciseId(a.type, a.exerciseId)
+      s.balanceOverrides = withOverride(prev.balanceOverrides, overrideKey(tpl, role), exId, now)
+    },
+  },
+  // A regra da sequência, da semana de `today` em diante (o setStreakRule do streak-rule.js): as
+  // semanas já contadas ficam com a regra de antes. Sem today, o dia de now.
+  'streakRule.set': {
+    run(s, a, prev, now) {
+      need(RULE_IDS.includes(a.rule), a.type, `a regra ${JSON.stringify(a.rule)} não é ${RULE_IDS.join(', ')}`)
+      const today = a.today == null ? dayOfMs(now) : a.today
+      need(validDay(today), a.type, `today ${JSON.stringify(today)} não é uma data`)
+      setStreakRule(s, a.rule, today)
+    },
+  },
+  // As metas semanais de cardio, a primeira em destaque (o GoalSheet do components/CardioWeek.jsx, pelo
+  // withCardioGoals do cardio-goals.js). O withCardioGoals descarta uma meta que não lê; aqui ela
+  // lança: um tipo do CARDIO_KINDS, uma unidade que o tipo aceita (unitsOf: sem distância no
+  // "qualquer cardio", na escada e na corda), um valor acima de zero até o GOAL_MAX, sem repetir o
+  // tipo com a unidade, e até GOALS_MAX metas. A distância vai em km, como o documento guarda.
+  'cardioGoals.set': {
+    run(s, a) {
+      need(Array.isArray(a.goals), a.type, 'goals precisa ser uma lista')
+      need(a.goals.length <= GOALS_MAX, a.type, `são ${a.goals.length} metas, e o máximo é ${GOALS_MAX}`)
+      const seen = new Set()
+      for (const g of a.goals) {
+        need(isMap(g) && CARDIO_KINDS.includes(g.kind), a.type, `a meta ${JSON.stringify(g)} não tem um tipo do CARDIO_KINDS`)
+        need(unitsOf(g.kind).includes(g.unit), a.type, `a meta de ${g.kind} não aceita a unidade ${JSON.stringify(g.unit)}`)
+        need(typeof g.v === 'number' && Number.isFinite(g.v) && g.v > 0 && g.v <= GOAL_MAX[g.unit], a.type, `a meta de ${g.kind} em ${g.unit} precisa ser de 0 a ${GOAL_MAX[g.unit]}`)
+        const key = g.kind + '|' + g.unit
+        need(!seen.has(key), a.type, `a meta de ${g.kind} em ${g.unit} está duas vezes`)
+        seen.add(key)
+      }
+      withCardioGoals(s, a.goals.map(g => ({ kind: g.kind, unit: g.unit, v: g.v })))
+    },
+  },
   // O favorito da biblioteca (toggleFav). Um id que não existe mais só pode sair dos favoritos.
   'favourite.toggle': {
     run(s, a, prev) {
@@ -582,6 +640,11 @@ export function settings(S) {
     // Pesar antes do treino, ligado sem a chave, como o DEF do openGym; e o valor do dia.
     weighIn: S.weighIn !== false,
     bwDaily: dailyModeOf(S),
+    // Os ajustes dos números, como o openGym os lê: o mapa por tempo sem a chave (o normalizeMetric do
+    // components/Heatmap.jsx), a fórmula do formulaOf e o modelo do templateIdOf.
+    heatmapMetric: S.heatmapMetric === 'vol' ? 'vol' : 'time',
+    oneRmFormula: formulaOf(S),
+    balanceTemplate: templateIdOf(S),
   }
 }
 

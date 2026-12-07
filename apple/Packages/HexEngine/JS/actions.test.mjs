@@ -193,12 +193,16 @@ test('plan.starter loads a plan on its days, with the names in English', () => {
   rejects({ type: 'plan.starter', planId: 'nao-existe' })
 })
 
-test('settings.set changes the seven settings within their values, and settings() reads them', () => {
+test('settings.set changes the settings within their values, and settings() reads them', () => {
   open()
   for (const [key, value] of [['body', 'female'], ['weekStart', 0], ['restSec', 120], ['effort', 'rpe']]) act({ type: 'settings.set', key, value })
   // O weighIn e o bwDaily entraram com a Task 1 da frente B da fase 5 (weight.test.mjs); o documento do
-  // primeiro uso não pesa antes do treino, como o freshState do openGym.
-  assert.deepEqual(JSON.parse(R.settings()), { unit: 'kg', body: 'female', weekStart: 0, restSec: 120, effort: 'rpe', weighIn: false, bwDaily: 'first' })
+  // primeiro uso não pesa antes do treino, como o freshState do openGym. O heatmapMetric, o
+  // oneRmFormula e o balanceTemplate entraram com a Task 3 (numbers.test.mjs), com os padrões do openGym.
+  assert.deepEqual(JSON.parse(R.settings()), {
+    unit: 'kg', body: 'female', weekStart: 0, restSec: 120, effort: 'rpe', weighIn: false, bwDaily: 'first',
+    heatmapMetric: 'time', oneRmFormula: 'epley', balanceTemplate: 'poliquin',
+  })
   assert.equal(JSON.parse(R.week()).days[0].day, 0)
   assert.equal(act({ type: 'settings.set', key: 'unit', value: 'kg' }).changed, false)
   rejects({ type: 'settings.set', key: 'restSec', value: 901 })
