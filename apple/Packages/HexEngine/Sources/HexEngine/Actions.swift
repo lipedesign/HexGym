@@ -157,10 +157,31 @@ public enum EngineAction: Encodable, Sendable {
   // O peso do corpo do treino em andamento, o que a pessoa digitou na folha antes do treino, ou nil
   // com "Pular". Sem treino em andamento, volta como o TypeError do motor.
   case setWorkoutBw(Double?)
+  // Os programas e o rodízio (plans.js e Plans.swift, Task 1 do plano da fase 5C). O n de uma semana vai
+  // de 1 ao número de semanas; as semanas de um programa, de 1 a 16; o rpe da semana fica em RPE, de 6
+  // a 10, ou nil; as chaves dos targets são as do ProgrammeDetail.Target.key; o bump do programmeRepeat
+  // é 0 ("Repetir") ou 2,5 ("Outra vez, um pouco mais pesado"). O programmeNew e o programmeStarter
+  // devolvem o id do programa novo no ActionOutcome, e o programmeStarter, quantas rotinas entraram.
+  case programmeNew(name: String, weeks: Int)
+  case programmeRename(id: String, name: String)
+  case programmeWeeks(id: String, weeks: Int)
+  case programmeUseCurrentPlan(id: String)
+  case programmeWeek(id: String, n: Int, deload: Bool, rpe: Double?, targets: [String: WeekTarget])
+  case programmeCopyWeek(id: String, n: Int)
+  case programmeDelete(id: String)
+  case programmeStarter(starterID: String)
+  case programmeStart(id: String)
+  case programmePause, programmeResume, programmeEnd
+  case programmeRepeat(bump: Double)
+  case scheduleMode(ScheduleMode)
+  // As rotinas e os dias de descanso ("rest"), na ordem. A lista vazia para a passada e fica no rodízio.
+  case rotationSave([String])
+  case rotationStart, rotationStop, rotationRestart
 
   private enum Keys: String, CodingKey {
     case type, name, id, glyph, from, to, snapshot, routineId, exerciseIds, at, index, exerciseId, fields, day, routineIds, planId
     case key, value
+    case weeks, n, deload, rpe, targets, starterId, bump, mode, sequence
     case d, w, undo, targetW, rateGoal, bw
   }
 
@@ -225,6 +246,44 @@ public enum EngineAction: Encodable, Sendable {
       try type("rateGoal.set"); try c.encode(goal, forKey: .rateGoal)
     case .setWorkoutBw(let weight):
       try type("workoutBw.set"); try c.encode(weight, forKey: .bw)
+    case .programmeNew(let name, let weeks):
+      try type("programme.new"); try c.encode(name, forKey: .name); try c.encode(weeks, forKey: .weeks)
+    case .programmeRename(let id, let name):
+      try type("programme.rename"); try c.encode(id, forKey: .id); try c.encode(name, forKey: .name)
+    case .programmeWeeks(let id, let weeks):
+      try type("programme.weeks"); try c.encode(id, forKey: .id); try c.encode(weeks, forKey: .weeks)
+    case .programmeUseCurrentPlan(let id):
+      try type("programme.useCurrentPlan"); try c.encode(id, forKey: .id)
+    case .programmeWeek(let id, let n, let deload, let rpe, let targets):
+      try type("programme.week"); try c.encode(id, forKey: .id); try c.encode(n, forKey: .n); try c.encode(deload, forKey: .deload)
+      if let rpe { try c.encode(rpe, forKey: .rpe) } else { try c.encodeNil(forKey: .rpe) }
+      try c.encode(targets, forKey: .targets)
+    case .programmeCopyWeek(let id, let n):
+      try type("programme.copyWeek"); try c.encode(id, forKey: .id); try c.encode(n, forKey: .n)
+    case .programmeDelete(let id):
+      try type("programme.delete"); try c.encode(id, forKey: .id)
+    case .programmeStarter(let starterID):
+      try type("programme.starter"); try c.encode(starterID, forKey: .starterId)
+    case .programmeStart(let id):
+      try type("programme.start"); try c.encode(id, forKey: .id)
+    case .programmePause:
+      try type("programme.pause")
+    case .programmeResume:
+      try type("programme.resume")
+    case .programmeEnd:
+      try type("programme.end")
+    case .programmeRepeat(let bump):
+      try type("programme.repeat"); try c.encode(bump, forKey: .bump)
+    case .scheduleMode(let mode):
+      try type("schedule.mode"); try c.encode(mode, forKey: .mode)
+    case .rotationSave(let sequence):
+      try type("rotation.save"); try c.encode(sequence, forKey: .sequence)
+    case .rotationStart:
+      try type("rotation.start")
+    case .rotationStop:
+      try type("rotation.stop")
+    case .rotationRestart:
+      try type("rotation.restart")
     }
   }
 
