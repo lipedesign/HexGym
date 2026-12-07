@@ -20,7 +20,7 @@
 - Apple Health e fotos: `health-connect.js`, `health-read.js`, `day-photos.js`, `workout-media.js`, `photo-gallery.js`, `photo-compare.js`;
 - partes do app: `modules.js`.
 
-Todos entram sozinhos no script do motor, menos o `recovery-hint.js`: no 1.4.6 ele importa o `i18n.js`, que puxa o React, e a #166 faz nele a mesma troca de uma linha que faz no `coach-demo.js` (`./i18n.js` para `./i18n-core.js`, pedida à frente C em 07/12/2026). A Task 4 confere que ele entrou no script. O `streak.js` e o `streak-rule.js` importam do `api/coach/core/`, que o script do motor já aceita.
+Todos entram sozinhos no script do motor, menos o `recovery-hint.js`: no 1.4.6 ele importa o `i18n.js`, que puxa o React, e a #166 faz nele a mesma troca de uma linha que faz no `coach-demo.js` (`./i18n.js` para `./i18n-core.js`, pedida à frente C em 07/12/2026 e registrada num comentário na #166). A Task 4 confere que ele entrou no script. O `streak.js` e o `streak-rule.js` importam do `api/coach/core/`, que o script do motor já aceita.
 
 O que o app web ainda calcula dentro das telas (`views/Stats.jsx`, `views/Measurements.jsx`, `views/ProgressPhotos.jsx`, `sheets.jsx`, `components/Heatmap.jsx`) vira leitura pura do HexEngine, em módulos novos de `apple/Packages/HexEngine/JS/` (`weight.js`, `measure.js`, `numbers.js`, `readiness.js`, `outside.js`, `year.js`). As ações novas vão no `actions.js`, e cada módulo tem o seu par Swift. O app ganha a aba Progresso, com uma pasta por assunto, e os gráficos no Swift Charts da Apple, num componente só do app. As leituras pesadas rodam no ator do motor e ficam guardadas pela `revision` do `AppModel` e pelo dia (seção 8.13). O Apple Health entra pelo HealthKit no app, e as decisões de dados ficam no motor.
 
@@ -379,7 +379,7 @@ docs/hexgym/prints/<issue>/              os prints e os vídeos dos PRs
 | 3 | Os números no motor | motor | 1 |
 | 4 | Os músculos e a recuperação no motor | motor | 3 |
 | 5 | A importação do Apple Health no motor (#27) | motor | #166 |
-| 6 | O Apple Health e as fotos no motor | motor | 2 |
+| 6 | O Apple Health e as fotos no motor | motor | 2, 3 |
 | 7 | "Seu mês" e "Seu ano" no motor | motor | 3 |
 | 8 | A aba Progresso e o peso | telas | 1, #141 |
 | 9 | As medidas | telas | 2, 8 |
@@ -388,7 +388,7 @@ docs/hexgym/prints/<issue>/              os prints e os vídeos dos PRs
 | 12 | Os músculos: o volume da semana, a recuperação e a força | telas | 4, 8 |
 | 13 | O esforço, o tempo por exercício e o equilíbrio estrutural | telas | 3, 8 |
 | 14 | O Apple Health | telas | 6, 9 |
-| 15 | As fotos de progresso | telas | 6, 8 |
+| 15 | As fotos de progresso | telas | 6, 8, 10 |
 | 16 | O relatório | telas | 10 |
 | 17 | Pesar antes do treino e registrar o peso pela Siri | telas | 8, #144 |
 | 18 | A dica e as sessões de recuperação | telas | 12 |
@@ -430,29 +430,32 @@ Ficam fora desta frente, de propósito: o que a escolha 16 lista; a versão da f
   - Do `weigh-in-check.js`: `weighInOff`.
   - Do `bodyweight.js`: `weeklyWeights`, `weighInAt`, `weightRate`, `rateCorridor`, `rateStatus`, `bodyweightAt`.
   - Do `format.js`: `weekStartOf`, `isoOf`.
+  - Do `modules.js`: `isOn`.
   - O `t` do `i18n-core.js`.
 - **Produces, no JS:** em `weight.js` e pelo `runtime.js`.
   - `bodyweight(S, { range, now })` devolve:
-    `{ unit, max, daily, latest: { d, w, t } | null, delta30, points: [{ t, d, y }], weeks: [{ key, avg, n, delta, days: [{ d, w, readings: [{ id, at, w, src }] }] }], goal, goalText: { kind: 'gain' | 'lose' | 'reached', by } | null, rate: { enough, n, perWeek, pct, status }, rateGoal, corridor: { lo, hi } | null }`
+    `{ unit, max, daily, latest: { d, w, t } | null, delta30, points: [{ t, d, y }], weeks: [{ key, avg, n, delta, days: [{ d, w, readings: [{ id, at, w, src }] }] }], goal, goalText: { kind: 'gain' | 'lose' | 'reached', by } | null, rate: { enough, n, perWeek, pct, status }, rateGoal, corridor: { lo, hi } | null, homeCard }`
     - `range` em dias, com 0 para tudo.
     - Os pontos vêm um por dia, pelo `weighInAt`. As semanas vêm do `weeklyWeights`, com o `weekStartOf(S)`, e as leituras pelo `readingsOf`.
-    - O `status` do ritmo é o do `rateStatus`: `'on'`, `'fast'`, `'slow'` ou `'off'`.
+    - O `status` do ritmo é o do `rateStatus`: `'in'`, `'fast'`, `'slow'`, `'off'` (só com `dir: 'hold'`) ou `null` (sem corredor ou sem `enough`).
     - O `delta30` e o `max` (700 kg ou 1.500 lb) são os do card de peso do `Stats.jsx` e do `BwSheet` do `sheets.jsx`. O `goalText` é o do cartão de peso do `Home.jsx` (linhas 305 a 311). Os três vão copiados, com a fonte no comentário.
     - O `daily` é o `dailyModeOf(S)`.
+    - O `homeCard` é o `isOn(S, 'body')`: o cartão do peso no Início aparece com o módulo ligado, mesmo sem pesagem (o estado vazio do `Home.jsx`).
   - `weighInForm(S, { d, now })` devolve `{ d, at, last3: [{ d, at, w }], start }`: a hora padrão (`defaultTimeFor`, que num dia com pesagem dá a hora da primeira), as três últimas pesagens e o valor inicial da folha.
+  - `weighInBeforeWorkout(S)` devolve `S.weighIn !== false && isOn(S, 'body')`, a condição do `startFlow` do `sheets.jsx` (linha 4092) para abrir a folha antes do treino.
   - `weighInCheck(S, { w })` devolve `{ off: Boolean, last, text }`, pelo `weighInOff` contra a última pesagem, com o texto que o openGym já tem ("{0} is more than 15% off your last weigh-in, {1}.") pelo `t`.
 - **Produces, as ações novas no `actions.js`:**
-  - `weighIn.add { d, at, w, id }`: o `addWeighIn` com o `dailyModeOf(S)`. `w` fica na unidade do perfil, maior que 0 e até o `max`, a 0,1. `d` é uma data válida até hoje, e `at` vem em "HH:MM" ou `null`. O `id` vem do Swift. Uma pesagem no mesmo dia e na mesma hora de outra corrige a que existe, como o `addWeighIn`.
+  - `weighIn.add { d, at, w, id }`: o `addWeighIn` com o `dailyModeOf(S)`. `w` fica na unidade do perfil, maior que 0 e até o `max`, a 0,1. `d` é uma data válida até hoje, e `at` vem em "HH:MM" ou `null`; um `at` nulo recebe o `defaultTimeFor(S, d, hoje, now)` antes do `addWeighIn`, que guarda o `at` como vem. O `id` vem do Swift. Uma pesagem no mesmo dia e na mesma hora de outra corrige a que existe, como o `addWeighIn`.
   - `weighIn.edit { d, id, to: { d, at, w } }`: o `editWeighIn`.
   - `weighIn.remove { d, id }` devolve `result: { undo }`: o `removeWeighIn`, que devolve o `undo` com a leitura e, quando ela era a última, o dia inteiro. Num dia com outras, a leitura fica em `gone`; a última do dia tira o dia, com a marca em `S.deleted.bodyweight`. Um id que não existe lança.
   - `weighIn.restore { undo }`: o `restoreWeighIn`, que devolve a pesagem com o carimbo de agora, para ela não perder para o próprio `gone` numa sincronização (o `settleDay`).
   - `goal.set { targetW }`: um número na unidade do perfil, ou `null`.
   - `rateGoal.set { rateGoal }`: `{ dir: 'lose' | 'gain' | 'hold', by: '%' | 'w', lo, hi }`, ou `null`. Aceita o que o `rateCorridor` aceita e lança com o resto, como o `RateGoalSheet` (`components/WeightRate.jsx`), que não exige `lo <= hi`.
-  - `workoutBw.set { bw }`: grava o `bw` do treino ativo (`S.active.bw`), um número na unidade do perfil ou `null`. Sem treino ativo, lança. É o que a Task 17 chama logo depois do `start` do controlador da fase 3, para o `bw` ser o peso digitado na folha, ou `null` com "Pular", como o `startFlow` do openGym.
+  - `workoutBw.set { bw }`: grava o `bw` do treino ativo (`S.active.bw`), um número na unidade do perfil ou `null`. Sem treino ativo, ou na edição de um treino salvo (o `editingWorkoutId` que o `runningOf` do `session.js` olha), lança. É o que a Task 17 chama logo depois do `start` do controlador da fase 3, para o `bw` ser o peso digitado na folha, ou `null` com "Pular", como o `startFlow` do openGym.
   - `settings.set` passa a aceitar `weighIn` (um booleano) e `bwDaily` (`'first'`, `'avg'` ou `'last'`). Trocar o `bwDaily` recalcula o `w` de cada dia pelo `settleDay`, como o openGym faz ao trocar o ajuste.
 - **Produces, no Swift:** em `Weight.swift`.
   - Os tipos `BodyweightSummary`, `WeighInDay`, `WeighInReading`, `WeightWeek`, `WeightRate`, `RateGoal`, `WeighInForm`, `WeighInCheck` e `WeighInUndo` (`Codable`, `Sendable`; o `WeighInUndo` é o JSON do `undo`, guardado como veio).
-  - As leituras `func bodyweight(range: Int, now: Date) throws -> BodyweightSummary`, `func weighInForm(day: String, now: Date) throws -> WeighInForm` e `func weighInCheck(weight: Double) throws -> WeighInCheck`.
+  - As leituras `func bodyweight(range: Int, now: Date) throws -> BodyweightSummary`, `func weighInForm(day: String, now: Date) throws -> WeighInForm`, `func weighInBeforeWorkout() throws -> Bool` e `func weighInCheck(weight: Double) throws -> WeighInCheck`.
   - Os casos `EngineAction.addWeighIn(day:at:weight:id:)`, `.editWeighIn(day:id:to:)`, `.removeWeighIn(day:id:)` (o resultado traz o `WeighInUndo`), `.restoreWeighIn(undo:)`, `.setWeightGoal(Double?)`, `.setRateGoal(RateGoal?)` e `.setWorkoutBw(Double?)`.
   - `SettingChange.weighIn(Bool)` e `.bwDaily(String)`.
   - `DocumentSettings.weighIn: Bool?`, lido como `true` sem a chave, como o `DEF`, e `.bwDaily: String?`, lido como `'first'`.
@@ -461,7 +464,7 @@ Ficam fora desta frente, de propósito: o que a escolha 16 lista; a versão da f
   1. `bodyweight` sem pesagem dá `latest: null`, `points: []`, `weeks: []` e `rate.enough: false`.
   2. Com pesagens de 60 dias, os pontos do intervalo de 30 dias são um por dia, as semanas começam no `weekStart` do perfil e o `delta30` é o do openGym.
   3. Duas pesagens no mesmo dia (07:10 e 21:40) dão o valor do dia pela primeira, pela média e pela última, conforme o `bwDaily`, e as duas aparecem em `readings` (Foco da revisão 2).
-  4. O ritmo com 6 pesagens em 14 dias tem `enough: true` e o `status` do corredor da meta; um peso fora do corredor dá `'off'`.
+  4. O ritmo com 6 pesagens em 14 dias tem `enough: true` e `status: 'in'` dentro do corredor; fora dele, com uma meta `lose`, dá `'fast'` ou `'slow'`, e com uma meta `hold` dá `'off'`. Sem meta, o `status` é `null`.
   5. `weighIn.add` arredonda a 0,1. Ele lança com 0, com mais que o `max`, com data inválida e com data futura. Uma pesagem para ontem sem hora fica no dia de ontem, com a hora do `defaultTimeFor`.
   6. Num dia passado com uma pesagem às 07:10, o `weighInForm` dá `at: '07:10'`, e um `weighIn.add` às 07:10 corrige essa pesagem em vez de criar outra (Foco da revisão 2).
   7. `weighIn.remove` de uma de duas pesagens deixa a marca em `gone` do dia. O da única tira o dia, com a marca em `S.deleted.bodyweight` (Foco da revisão 4).
@@ -470,13 +473,13 @@ Ficam fora desta frente, de propósito: o que a escolha 16 lista; a versão da f
   10. `weighInCheck` dá `off: true` com 20 % a mais que a última pesagem, com o texto do openGym, e `false` com 5 %.
   11. `goal.set` e `rateGoal.set` gravam, e `rateGoal.set` lança com `dir` desconhecido e com um corredor que o `rateCorridor` recusa. `workoutBw.set` grava no treino ativo e lança sem treino ativo.
   12. Trocar a unidade do perfil de kg para lb pelo `settings.set unit` converte as pesagens, as leituras de cada dia, a meta e o ritmo, e não mexe em `S.measurements` (Foco da revisão 1).
-  13. `settings.set` aceita `weighIn` e `bwDaily`, e lança com `bwDaily: 'meio'`. O `settings()` traz o `weighIn` (`true` sem a chave) e o `bwDaily`.
+  13. `settings.set` aceita `weighIn` e `bwDaily`, e lança com `bwDaily: 'meio'`. O `settings()` traz o `weighIn` (`true` sem a chave) e o `bwDaily`. Com o módulo `body` desligado, o `homeCard` e o `weighInBeforeWorkout` dão `false`; com `weighIn: false`, o `weighInBeforeWorkout` também.
 
   Em `WeightTests.swift`, 2 testes:
   - o resumo do peso e a folha decodificam no JavaScriptCore;
   - `addWeighIn`, `removeWeighIn` seguido de `restoreWeighIn` com o undo do resultado, e `.setSetting(.weighIn(false))` mudam o documento.
 
-  Em `engine-cases.mjs`, 1 caso novo, com as funções do lib (os casos chamam módulos de `frontend/src/lib`, não os módulos do HexEngine): o `weigh-ins.js#addWeighIn` com duas pesagens no mesmo dia, o `weigh-ins.js#dailyValue` nos três modos e o `bodyweight.js#weeklyWeights`, nos três fusos (Foco da revisão 2).
+  Em `engine-cases.mjs`, 1 caso novo, com as funções do lib (os casos chamam módulos de `frontend/src/lib`, não os módulos do HexEngine): o `weigh-ins.js#addWeighIn` com duas pesagens no mesmo dia, com o `t` e o `id` passados nos argumentos (sem eles, o `Date.now()` e o `newReadingId` mudam a cada gravação), o `weigh-ins.js#dailyValue` nos três modos e o `bodyweight.js#weeklyWeights`, nos três fusos (Foco da revisão 2).
 - [ ] **Step 2: Run** `node --test apple/Packages/HexEngine/JS/weight.test.mjs` e o comando do pacote do HexEngine com `--filter WeightTests`. Expected: falham.
 - [ ] **Step 3: Implement** o `weight.js`, os invólucros do `runtime.js`, as ações, os ajustes e o `Weight.swift`.
 - [ ] **Step 4: Generate and check.** Run, com a trava e com uma vaga de build: `node scripts/build-hexgym-engine.mjs && node scripts/hexgym/record-engine-cases.mjs && node scripts/hexgym/check.mjs scripts engine load packages`. Expected: tudo passa. A parte `engine` cresce 13 e a `packages` cresce 2.
@@ -515,7 +518,7 @@ Ficam fora desta frente, de propósito: o que a escolha 16 lista; a versão da f
   - `measurement.delete { d }`: tira o registro, com a marca em `S.deleted.measurements`.
   - `measurementField.set { key, enabled }`:
     - Liga ou desliga uma medida do openGym em `S.measurementEnabled`. O `null` vira a lista padrão antes.
-    - O `BP_KEY` liga e desliga o par.
+    - O `BP_KEY` liga e desliga as três chaves do par: `bpSys`, `bpDia` e `pulse`.
   - `customMeasurement.add { id, name, unit }`: o nome sai sem espaço nas pontas, com até 60 letras. Não pode estar vazio, nem repetir outro campo próprio ou uma medida padrão (a mensagem do openGym). O `id` vem do Swift.
   - `customMeasurement.rename { id, name }`: com as mesmas regras do nome. O `normalizeMeasurementsState` passa o nome novo às leituras; o nome guardado na leitura só vale quando a definição do campo não existe, como o 1.4.6.
   - `customMeasurement.setUnit { id, unit }`: com valores gravados, a unidade só troca dentro do mesmo tipo (`customMeasurementUnits`). Os valores guardados não mudam.
@@ -534,7 +537,7 @@ Ficam fora desta frente, de propósito: o que a escolha 16 lista; a versão da f
   4. `measurement.save` sem `from` numa data ocupada lança com o texto do openGym; com `from` edita e muda a data; lança com 101 % e com um valor fora do `inMeasurementRange`; e `null` tira o campo.
   5. Uma medida salva com o `d` de hoje às 23h50 locais fica no dia de hoje nos três fusos (Foco da revisão 2).
   6. `measurement.delete` deixa a marca em `S.deleted.measurements` (Foco da revisão 4).
-  7. A pressão arterial: `measurementField.set` com o `BP_KEY` liga as duas chaves do par. Salvar 150 sem a diastólica, 80 sobre 120, 300 sobre 95 e o pulso 20 lança, cada um com o problema do `bpProblem`. 150 sobre 95 grava e não converte num perfil em lb.
+  7. A pressão arterial: `measurementField.set` com o `BP_KEY` liga as três chaves do par (sistólica, diastólica e pulso). Salvar 150 sem a diastólica, 80 sobre 120, 300 sobre 95 e o pulso 20 lança, cada um com o problema do `bpProblem`. 150 sobre 95 grava e não converte num perfil em lb.
   8. `customMeasurement.add` recusa um nome vazio, um de 61 letras, um repetido e o nome de uma medida padrão. `customMeasurement.rename` troca o nome do campo e o das leituras.
   9. `customMeasurement.setUnit`, com valores gravados, troca cm por in e recusa cm por kg. `customMeasurement.delete` tira o campo e os valores dele.
   10. `settings.set` aceita `measureUnit` `'in'` e `null`, e lança com `'mm'`.
@@ -589,12 +592,12 @@ Ficam fora desta frente, de propósito: o que a escolha 16 lista; a versão da f
   - O `exerciseNameFor` e o `t`, do `i18n-core.js`.
 - **Produces, no JS:** em `numbers.js`.
   - `progressSummary(S, { now })` devolve:
-    `{ unit, parts: ['overview', 'body', 'lifts', 'effort'] (só as ligadas pelo isOn e com conteúdo, como o Stats), tiles: { workouts, thisMonth, weight30: { delta, tone } | null }, lifetime: { volume, sets, reps, likeness } | null, streak: { weeks, best, freezes, rule, ruleName } | null, cardioWeek: { goals: [{ kind, label, have, goal, unit }], show } , readiness: null, hasEffort, hasTime, lastMeasurement: { d, count } | null, weightCard: { latest, points }, photos: { count, last: [hash] } }`
+    `{ unit, parts: ['overview', 'body', 'lifts', 'effort'] (só as ligadas pelo isOn e com conteúdo, como o Stats), tiles: { workouts, thisMonth, weight30: { delta, tone } | null }, lifetime: { volume, workouts, sets, hours, likeness } | null, streak: { weeks, best, freezes, rule, ruleName } | null, cardioWeek: { goals: [{ kind, label, have, goal, unit }], show } , readiness: null, hasEffort, hasTime, lastMeasurement: { d, count } | null, weightCard: { latest, points } }`
     - Os números, as partes e as condições de cada cartão são os do `Stats.jsx` do 1.4.6, copiados com a fonte no comentário: a sequência só com o módulo `motivation` ligado e algum treino; o cardio só com algum treino; o `hasTime` pelo `entryTimes`.
-    - O `lifetime` vem do `lifetimeTotals` e do `likenessOf`, com o `countedS`.
+    - O `lifetime` é o cartão "Levantado no total" do `Stats.jsx` (linhas 631 a 633 e 963 a 966), sobre o `countedS`: o `volume` pelo `lifetimeVolume`, os `workouts`, `sets` e `hours` pelo `lifetimeTotals`, e o `likeness` pelo `likenessOf` do volume em kg (`S.unit === 'lb' ? volume * LB_KG : volume`). É `null` com o volume 0.
     - O `readiness` fica `null` aqui e a Task 4 preenche.
   - `activity(S, { metric, now })` devolve `{ metric, from, to, weeks: [[{ d, level, value, keys }]] }`:
-    - 53 colunas de 7 dias, a última terminando no fim da semana de hoje, como o `components/Heatmap.jsx` (linhas 45 a 53);
+    - 53 colunas de 7 dias, a última terminando no fim da semana de hoje, como o `components/Heatmap.jsx` (linhas 45 a 53), montadas por `heatWeeks(values, { now, weekStart })`, exportada do `numbers.js` para a Task 6 usar nas fotos;
     - o `level` de 0 a 4, pelos quartis de todos os dias registrados, como lá;
     - `keys`, as chaves dos treinos do dia (as do `workouts.js`).
   - `exercisesWithHistory(S, { query })` devolve `[{ id, name, sessions, last }]`, do mais recente para o mais antigo, com a busca pelo nome no idioma do motor.
@@ -605,8 +608,8 @@ Ficam fora desta frente, de propósito: o que a escolha 16 lista; a versão da f
     - o `rangeTooShort` só vale fora de "Tudo", como lá;
     - as sessões são as cinco últimas do `exerciseHistory`.
   - `oneRepMax({ w, r, rir, formula })` devolve `{ estimate, formulas: [{ key, name, estimate }] }`, a calculadora do `sheets.jsx`.
-  - `effort(S, { days, now })` devolve `{ scale, summary, weeks, histogram, show, estimated }`, o cartão de esforço do 1.4.6. O `estimated` é o contrário do `readsRatingsOnly`: quando ele é falso, a tela marca o número como estimado, como lá.
-  - `exerciseTime(S, { now })` devolve as linhas do `exerciseTimeRows`, com os nomes resolvidos: o `ExerciseTimeCard` do `Stats.jsx`.
+  - `effort(S, { days, now })` devolve `{ scale, summary, weeks, histogram, show, estimated }`, o cartão de esforço do 1.4.6. O `estimated` é `!readsRatingsOnly(S, win) && summary.est > 0`, como o selo do `Stats.jsx` (linha 452).
+  - `exerciseTime(S, { days, now })` devolve as linhas do `exerciseTimeRows` no intervalo (90 dias por padrão, pelo `rangeStart(win)`, como o `ExerciseTimeCard` do `Stats.jsx`), com os nomes resolvidos.
   - `structuralBalance(S, { template })` devolve `{ template, templates: [{ key, name }], roles: [{ roleId, name, exerciseName, current, actualPct, targetPct, status, statusText, needsBodyweight, needsAnchor, isOverridden }] }`, o `StructuralBalance.jsx`.
   - `report(S, { range, from, to, now })` devolve o `reportData` do 1.4.6, com os nomes resolvidos e os números já em texto onde o `ReportSheet.jsx` monta texto.
   - `streakRules(S)` devolve `{ rule, rules: [{ id, name, text }] }`, para a folha da regra.
@@ -624,7 +627,7 @@ Ficam fora desta frente, de propósito: o que a escolha 16 lista; a versão da f
     - `func exerciseProgress(exerciseId: String, metric: String?, range: Int, now: Date) throws -> ExerciseProgress`;
     - `func oneRepMax(weight: Double, reps: Int, rir: Double?, formula: String?) throws -> OneRepMax`;
     - `func effort(days: Int, now: Date) throws -> EffortSummary`;
-    - `func exerciseTime(now: Date) throws -> [ExerciseTimeRow]`;
+    - `func exerciseTime(days: Int, now: Date) throws -> [ExerciseTimeRow]`;
     - `func structuralBalance(template: String?) throws -> StructuralBalance`;
     - `func report(range: String, from: String?, to: String?, now: Date) throws -> ProgressReport`;
     - `func streakRules() throws -> StreakRules`.
@@ -637,8 +640,8 @@ Ficam fora desta frente, de propósito: o que a escolha 16 lista; a versão da f
   O `engine-load.test.mjs` passa a conferir as duas metas novas no `overBudget names each limit that was passed`, sem teste novo.
 
 - [ ] **Step 1: Write the failing tests** em `numbers.test.mjs`, 14 testes:
-  1. `progressSummary` sem treino dá zeros, `weight30: null`, `lifetime: null`, `streak: null` e `hasEffort: false`.
-  2. Com o documento de demonstração, os números batem com as funções do lib (`lifetimeTotals`, `streakInfo`), e o "Este mês" conta só o mês de `now`.
+  1. `progressSummary` sem treino dá zeros, `weight30: null`, `lifetime: null` (volume 0), `streak: null` e `hasEffort: false`.
+  2. Com o documento de demonstração, os números batem com as funções do lib (`lifetimeVolume`, `lifetimeTotals`, `streakInfo`), e o "Este mês" conta só o mês de `now`.
   3. Um exercício fora da progressão não conta nos números nem no total levantado, como o `countedS`.
   4. Com `S.modules` desligando o `body`, a parte `'body'` some de `parts`; com o `motivation` desligado, o `streak` vem `null`.
   5. `streakRule.set` troca a regra da semana de `today` em diante e não muda a sequência das semanas passadas; lança com uma regra desconhecida.
@@ -648,8 +651,8 @@ Ficam fora desta frente, de propósito: o que a escolha 16 lista; a versão da f
   9. `exercisesWithHistory` vem do mais recente para o mais antigo e acha pelo nome em pt-BR.
   10. `exerciseProgress` do supino: `top` e `e1rm` dão um ponto por sessão, e o `best` olha o período todo. Com uma sessão só, o `rangeTooShort` vale no intervalo de 30 dias e não vale em "Tudo" (Foco da revisão 3). Num exercício assistido, a carga menor é a melhor.
   11. `oneRepMax` dá o `estimate1RM` da fórmula do perfil e a lista das fórmulas; `settings.set` aceita `oneRmFormula: 'weighted'` e lança com `'xyz'`.
-  12. `effort` sem esforço registrado nem estimável dá `show: false`. Com RIR, a semana e o histograma batem com o `effort.js`, e o `estimated` é o contrário do `readsRatingsOnly`.
-  13. `exerciseTime` sem tempos registrados dá `[]`, e com tempos dá as linhas do `exerciseTimeRows`.
+  12. `effort` sem esforço registrado nem estimável dá `show: false`. Com RIR, a semana e o histograma batem com o `effort.js`, e o `estimated` é `!readsRatingsOnly(S, win) && summary.est > 0` (sem estimativa no intervalo, ele é falso).
+  13. `exerciseTime` sem tempos registrados dá `[]`; com tempos, dá as linhas do `exerciseTimeRows`, e um tempo de 120 dias atrás fica fora do intervalo de 90 dias e dentro de "tudo".
   14. `structuralBalance` dá o status de cada papel, e `balance.override` troca o exercício de um papel e volta com `null`. O `report` de um período sem treino dá os totais em zero.
 
   Em `NumbersTests.swift`, 2 testes:
@@ -693,12 +696,12 @@ Ficam fora desta frente, de propósito: o que a escolha 16 lista; a versão da f
     - Os `levels`, para o mapa, vêm do `levelsOf`, nas escalas de fadiga e de força do `Stats.jsx`, copiadas.
   - `muscleDetail(S, slug, { now })` devolve `{ slug, name, fatigue, state, stateText, readyIn, strength, target, exercises: [{ id, name, est, estDate, primary, level }] }`, com as linhas do `strengthExerciseRowsForMuscle`. Um `slug` desconhecido lança.
   - `strengthLevelOf(S, exId, { now })` devolve `null` quando o `strengthLevel` devolve `null` (um exercício sem padrão, ou nenhuma pesagem), ou `{ level, levelName, ratio, next: { level, name, weight } | null, sex, age, approx, maleTable }`. O `maleTable` é verdadeiro sem o sexo no perfil, quando o openGym usa a tabela masculina e a tela avisa (`StrengthLevel.jsx`, linhas 30 a 33). O `approx` é o do `strengthLevel`: nenhuma sessão tinha pesagem a até 30 dias, e ele usou a mais próxima.
-  - `recoveryHintOf(S, { now })` devolve `{ kind: 'rest' | 'lighter' | 'split' | 'covered' | 'neglect', text, region, group, day, days, routine } | null`: o `recoveryHint` com o `fatigue` (o mapa do `fatigueOf` para `now`, como acima) e o `today` local, e o texto pelo `hintText`.
+  - `recoveryHintOf(S, { now })` devolve `{ kind: 'rest' | 'lighter' | 'split' | 'covered' | 'neglect', text, region, group, day, days, routine } | null`: o `recoveryHint` com o `fatigue` (o mapa do `fatigueOf` para `now`, como acima) e o `today` local, e o texto pelo `hintText`. Com o módulo `health` desligado, dá `null`, como o `Home.jsx` (linha 276).
   - `recoverySessions(S, { from, to })` devolve `{ items: [{ id, d, kind, min, line }], totals }`.
   - O `progressSummary` da Task 3 passa a trazer `readiness: { ready, recovering, fatigued }`.
 - **Produces, as ações novas:**
   - `muscleTarget.set { slug, range }`: o `withTarget`, que arredonda, limita de 0 ao `TARGET_MAX` e troca as pontas quando vêm invertidas, como lá; `null` volta ao padrão. Um `slug` fora do `TARGET_MUSCLES` lança.
-  - `about.set { sex, birthYear }`: `'female'`, `'male'` ou `null`, e um ano de 1900 até o ano de `now`, ou `null`. É a folha "Sobre você" do `StrengthLevel.jsx`.
+  - `about.set { sex, birthYear }`: `'female'`, `'male'` ou `null`, e um ano de 1920 até o ano de `now` menos 10, como o `StrengthLevel.jsx` (linhas 99 a 108). `null` tira a chave, em vez de gravar `null`. É a folha "Sobre você" do `StrengthLevel.jsx`.
   - `recoveryHint.set { on }`: o `setRecoveryHint`.
   - `recoveryHint.dismiss { today }`: grava `S.recoveryHintDay = today`, o "Agora não" do cartão, que só vale para o dia.
   - `recovery.save { id, d, kind, min }`: o `withRecovery`, com o `kind` do `RECOVERY_KINDS` e `min` de 1 ao `RECOVERY_MIN_MAX`.
@@ -716,10 +719,10 @@ Ficam fora desta frente, de propósito: o que a escolha 16 lista; a versão da f
   4. No modo `'volume'`, as séries da semana batem com o `weeklyMuscleSets`, e o status com a faixa padrão. `muscleTarget.set` muda a faixa, `[20, 10]` vira `[10, 20]`, `null` volta ao padrão, e um `slug` desconhecido lança.
   5. `muscleDetail` do peitoral traz as linhas de força do supino e lança com um `slug` desconhecido.
   6. `strengthLevelOf` do supino: sem o sexo, dá o nível com `maleTable: true`; com o sexo, `maleTable: false`; com a única pesagem 90 dias antes das sessões, `approx: true`; sem pesagem nenhuma, `null`; e um exercício sem padrão dá `null` (Foco da revisão 3).
-  7. `about.set` grava, e lança com `sex: 'x'` e com um ano no futuro.
+  7. `about.set` grava, e lança com `sex: 'x'`, com 1919 e com o ano de `now` menos 9. `sex: null` tira a chave `sex` do documento.
   8. `recovery.save` grava uma sauna de 15 minutos, lança com 0 e com um `kind` desconhecido, e `recovery.delete` tira.
   9. O `recoveryHintOf` dá cada um dos cinco tipos num documento montado para ele (descanso planejado com pernas cansadas; rotina de pernas com pernas cansadas; sem plano com uma região cansada; rotina que volta a um grupo esquecido; sem plano com um grupo esquecido há 8 dias).
-  10. O `progressSummary` traz as três contas da recuperação. `recoveryHint.set` com `false` e `recoveryHint.dismiss` com o dia de hoje fazem o `recoveryHintOf` dar `null`, e o dismiss deixa de valer no dia seguinte.
+  10. O `progressSummary` traz as três contas da recuperação. `recoveryHint.set` com `false` e `recoveryHint.dismiss` com o dia de hoje fazem o `recoveryHintOf` dar `null`, e o dismiss deixa de valer no dia seguinte. Com o módulo `health` desligado, o `recoveryHintOf` dá `null`.
 
   Em `ReadinessTests.swift`, 2 testes:
   - os músculos, o detalhe e o nível de força decodificam no JavaScriptCore;
@@ -755,7 +758,7 @@ No 1.4.6, a importação já lê o dia da pesagem do Apple Health por partes: o 
 
 ### Task 6: O Apple Health e as fotos no motor
 
-**Depende de:** Task 2.
+**Depende de:** Tasks 2 e 3 (o `heatWeeks` da grade das fotos).
 
 **Escolha recomendada, com a delegação do Lipe de 03/11/2026:** as escolhas 10 e 11.
 
@@ -782,7 +785,7 @@ No 1.4.6, a importação já lê o dia da pesagem do Apple Health por partes: o 
     - **O que sai do Health:** só o que o documento marca como apagado (Foco da revisão 4).
     - **O `written`:** é o mapa que o app guarda fora do documento, com os ids `hexgym-`.
   - `healthBodyComp(store, records)` devolve o `store` novo, pelo `mergeBodyComp`, e `bodyComp(store)` devolve o `bodyCompSummary(store)`. São leituras puras: o `store` da composição vive no arquivo do Apple Health do aparelho (o `health.json` da Task 14), nunca no documento, como o openGym (`health-read.js`, linhas 146 a 151).
-  - `photos(S, { now })` devolve `{ months: [{ month, days: [{ d, items: [{ hash, ext, where: 'workout' | 'day', key? }] }] }], counts, nudge }`: os meses pelo `monthGroups`, do mais novo para o mais antigo, as contas pelo `photoCounts` e o aviso pelo `photoNudge`, como o `views/ProgressPhotos.jsx` do 1.4.6.
+  - `photos(S, { now })` devolve `{ months: [{ month, days: [{ d, items: [{ key, hash, ext, where: 'workout' | 'day' }] }] }], counts, grid, nudge }`: os meses pelo `monthGroups`, do mais novo para o mais antigo, as contas pelo `photoCounts` e o aviso pelo `photoNudge`, como o `views/ProgressPhotos.jsx` do 1.4.6. O `key` é o do `progressPhotosOf` (`<treino>:<hash>` ou o do dia), porque o mesmo arquivo pode estar em dois treinos; a cópia do `progressPhotosOf` sem os vídeos vai com a fonte no comentário. O `grid` é a grade de dias com foto dos últimos 12 meses, pelo `heatWeeks` da Task 3 sobre o `counts`.
   - `compareLayout({ n })` devolve as linhas do `compareRows`, com `n` de 2 ao `COMPARE_MAX`.
 - **Produces, as ações novas:**
   - `health.weighIns { records, seen }` devolve `result: { seen, added }`.
@@ -790,13 +793,13 @@ No 1.4.6, a importação já lê o dia da pesagem do Apple Health por partes: o 
     - Antes, tira os registros do próprio app pelo `isOwnRecord`, ampliado ao prefixo `hexgym-` e ao `app.hexgym`.
   - `health.heartRate { key, samples }`: o `mergeHeartRate` no treino da chave.
   - `photo.add { d, ref }` devolve `result: { where }`: o `fileProgressPhoto`, com `'workout'`, `'day'`, `'no-room'`, `'dup'` ou `'invalid'`.
-  - `photo.move { hash, d }`: o `moveProgressPhoto`.
-  - `photo.remove { hash }` devolve `result: { undo }`: o `removeWorkoutMedia` ou o `removeDayPhoto`, e o `undo` guarda a referência, o lugar (o treino ou o dia) e a posição, como o `views/ProgressPhotos.jsx` (linhas 96 a 120).
+  - `photo.move { key, d }`: o `moveProgressPhoto` com a entrada do `progressPhotosOf` daquele `key`. Um `key` que não existe lança.
+  - `photo.remove { key }` devolve `result: { undo }`: o `removeWorkoutMedia` ou o `removeDayPhoto`, e o `undo` guarda a referência, o lugar (o treino ou o dia) e a posição, como o `views/ProgressPhotos.jsx` (linhas 96 a 120).
   - `photo.restore { undo }`: o `restoreWorkoutMedia` ou o `restoreDayPhoto` com o `undo`, para o "Desfazer".
 - **Produces, no Swift:** em `Outside.swift`.
-  - Os tipos `HealthPlan`, `HealthRecord` (com `kind`, `id`, `start`, `end`, `type`, `title`, `notes`, `kg`, `kcal`, `percent` e `cm`), `HealthWritten` (o valor de cada id no `written`: `{ k: 'session' | 'weight' | 'body', key }`, como o `planSync` guarda), `HealthBodyStore` (o JSON do `store`, guardado como veio), `BodyCompSummary`, `PhotoLibrary`, `PhotoMonth`, `PhotoDay`, `PhotoItem`, `PhotoUndo` e `MediaRef`.
+  - Os tipos `HealthPlan`, `HealthRecord` (com `kind`, `id`, `start`, `end`, `type`, `title`, `notes`, `kg`, `kcal`, `percent` e `cm`), `HealthWritten` (o valor de cada id no `written`: `{ k: 'session' | 'weight' | 'body', key }`, como o `planSync` guarda), `HealthBodyStore` (o JSON do `store`, guardado como veio), `BodyCompSummary`, `PhotoLibrary` (com o `grid` no `ActivityGrid` da Task 3), `PhotoMonth`, `PhotoDay`, `PhotoItem`, `PhotoUndo` e `MediaRef`.
   - As leituras `func healthPlan(written: [String: HealthWritten], since: String, now: Date) throws -> HealthPlan`, `func healthBodyComp(store: HealthBodyStore?, records: [HealthRecord]) throws -> HealthBodyStore`, `func bodyComp(store: HealthBodyStore) throws -> BodyCompSummary?`, `func photos(now: Date) throws -> PhotoLibrary` e `func compareLayout(count: Int) throws -> [Int]`.
-  - Os casos `EngineAction.healthWeighIns(records:seen:)`, `.healthHeartRate(key:samples:)`, `.addPhoto(day:ref:)`, `.movePhoto(hash:day:)`, `.removePhoto(hash:)` (o resultado traz o `PhotoUndo`) e `.restorePhoto(undo:)`.
+  - Os casos `EngineAction.healthWeighIns(records:seen:)`, `.healthHeartRate(key:samples:)`, `.addPhoto(day:ref:)`, `.movePhoto(key:day:)`, `.removePhoto(key:)` (o resultado traz o `PhotoUndo`) e `.restorePhoto(undo:)`.
 
 - [ ] **Step 1: Write the failing tests** em `outside.test.mjs`, 11 testes:
   1. `healthPlan`, com `since` de hoje, não manda o treino nem a pesagem de ontem e manda os de hoje com o prefixo `hexgym-`.
@@ -809,7 +812,7 @@ No 1.4.6, a importação já lê o dia da pesagem do Apple Health por partes: o 
   8. `health.weighIns` recusa 15 kg e 450 kg e descarta os registros `hexgym-` e `opengym-`.
   9. `health.heartRate` grava os batimentos no treino da chave. `healthBodyComp` devolve o `store` com a gordura, o documento não muda, e o `bodyComp` dá o resumo.
   10. `photo.add`, num dia com treino, vai para o treino. A mesma foto de novo dá `'dup'`. `photo.move` troca o dia.
-  11. `photos` agrupa por mês e por dia, do mais novo para o mais antigo, com as contas e o aviso do openGym. `photo.remove` seguido de `photo.restore` com o `undo` devolve a foto no mesmo lugar, a de um treino e a de um dia. `compareLayout` dá as linhas do openGym para 2, 5 e 9.
+  11. `photos` agrupa por mês e por dia, do mais novo para o mais antigo, com as contas e o aviso do openGym. `photo.remove` seguido de `photo.restore` com o `undo` devolve a foto no mesmo lugar, a de um treino e a de um dia. `compareLayout` dá as linhas do openGym para 2, 5 e 9. O mesmo arquivo em dois treinos aparece com dois `key`, e o `photo.remove` de um deixa o outro. O `grid` tem o nível do dia com duas fotos acima do de um dia com uma.
 
   Em `OutsideTests.swift`, 2 testes:
   - o plano do Health e as fotos decodificam no JavaScriptCore;
@@ -915,7 +918,7 @@ No 1.4.6, a importação já lê o dia da pesagem do Apple Health por partes: o 
     - Com o `weighInCheck` dando `off`, um `.alert` com o texto dele (o do openGym, traduzido) e os botões "Salvar assim" e "Corrigir".
     - A Task 17 também usa esta folha, com `init(context: .beforeWorkout)`, que mostra "Pular".
   - `WeightGoalSheet`: a meta em kg ou lb (com "Sem meta") e o ritmo do openGym (perder, ganhar ou manter; por cento ou peso; de e até).
-  - O cartão do peso no Início: o valor do dia e o texto da meta (o `goalText`), como o `Home.jsx`; só com o módulo `body` ligado e alguma pesagem. Tocar abre o peso na aba Progresso.
+  - O cartão do peso no Início: o valor do dia e o texto da meta (o `goalText`), como o `Home.jsx`. Aparece pelo `homeCard` do `bodyweight` (o módulo `body` ligado), também sem pesagem: aí mostra o estado vazio do openGym (o "No weigh-ins yet..." do `Home.jsx`, linhas 320 a 322, traduzido, que muda com o `weighIn`) e o botão de registrar. Tocar abre o peso na aba Progresso.
   - `struct WeightModel`: os textos da tela, da diferença, da meta, do ritmo (os quatro estados), das semanas e das pesagens com hora, e a fala do VoiceOver ("Peso, 82,4 quilos, 1,2 quilo a menos em 30 dias"), no idioma do aparelho.
   - O `ProgressView`, nesta Task:
     - mostra o `Picker` das partes (só as do `parts`);
@@ -1031,7 +1034,7 @@ Fica para o aparelho: o arraste no gráfico a 120 Hz e os Audio Graphs falados.
 - **Consumes:** `engine.progressSummary(now:)`, `engine.activity(metric:now:)`, `engine.streakRules()`, `AppModel.perform(.setStreakRule(…))`, `.setCardioGoals(…)`, `.setSetting(.heatmapMetric(…))`, o `WorkoutDetailView` da #141 e o `ProgressCache`.
 - **Produces:**
   - `SummaryTiles`: os números em `RollingNumber` (Treinos, Este mês e, com o módulo `body`, o Peso em 30 dias com a cor da meta), numa grade que vira uma coluna a partir de AX3.
-  - `LifetimeCard`: "Levantado no total", com o volume, as séries, as repetições e a comparação do openGym (o `likenessOf`, como "o peso de 3 elefantes").
+  - `LifetimeCard`: "Levantado no total", com o volume, os treinos, as séries e as horas (só a partir de 1 h) e a comparação do openGym (o `likenessOf`, como "o peso de 3 elefantes"). Só aparece com o `lifetime` do resumo.
   - `StreakCard`: a sequência de semanas, o melhor, os congelamentos guardados e a regra em uso; o botão "Regra" abre o `StreakRuleSheet`, com as três regras do openGym e o texto de cada uma, e diz que a troca vale daqui para a frente. Só aparece com o `streak` do resumo.
   - `CardioWeekCard`: as metas de cardio da semana, cada uma com a barra em `SlantedSegments` e o número ("45 de 90 min"); "Metas" abre o `CardioGoalsSheet`, com até `GOALS_MAX` metas (o tipo, a unidade e o valor).
   - `ActivityHeatmap`: a grade de 53 por 7 em Swift Charts (`RectangleMark`).
@@ -1075,7 +1078,7 @@ Fica para o aparelho: o Progresso abrindo com um histórico grande (a meta da se
 - Modify: `apple/HexGym/Progress/ProgressDestination.swift` (a rota `exercise`), `apple/HexGym/Progress/ProgressView.swift` (o cartão "Exercícios", na parte "Levantamentos", com os três de sessão mais recente), `apple/HexGym/Library/ExerciseDetailView.swift` (o botão "Progresso", quando há histórico), `apple/HexGym/Settings/SettingsView.swift` (a linha "Fórmula do 1RM"), `apple/HexGym/Localizable.xcstrings`
 
 **Interfaces:**
-- **Consumes:** `engine.exercisesWithHistory(query:)`, `engine.exerciseProgress(exId:metric:range:now:)`, `engine.oneRepMax(…)`, `engine.strengthLevel(exerciseId:now:)`, `AppModel.perform(.setAbout(…))`, `.setSetting(.oneRmFormula(…))`, `TrendChart`, `RangePicker` e `ProgressCache`.
+- **Consumes:** `engine.exercisesWithHistory(query:)`, `engine.exerciseProgress(exerciseId:metric:range:now:)`, `engine.oneRepMax(…)`, `engine.strengthLevel(exerciseId:now:)`, `AppModel.perform(.setAbout(…))`, `.setSetting(.oneRmFormula(…))`, `TrendChart`, `RangePicker` e `ProgressCache`.
 - **Produces:**
   - `ExercisePickerView`: a lista com busca (`.searchable`) dos exercícios com histórico, cada um com o número de sessões e a última data.
   - `ExerciseProgressView`:
@@ -1182,7 +1185,7 @@ Fica para o aparelho: o Progresso abrindo com um histórico grande (a meta da se
 - Modify: `apple/HexGym/Progress/ProgressDestination.swift` (as rotas `effort` e `balance`), `apple/HexGym/Progress/ProgressView.swift` (a parte "Esforço", o cartão do tempo por exercício, e o cartão do equilíbrio em "Levantamentos"), `apple/HexGym/Localizable.xcstrings`
 
 **Interfaces:**
-- **Consumes:** `engine.effort(days:now:)`, `engine.exerciseTime(now:)`, `engine.structuralBalance(template:)`, `AppModel.perform(.overrideBalance(…))`, `.setSetting(.balanceTemplate(…))`, `TrendChart` e `ProgressCache`.
+- **Consumes:** `engine.effort(days:now:)`, `engine.exerciseTime(days:now:)`, `engine.structuralBalance(template:)`, `AppModel.perform(.overrideBalance(…))`, `.setSetting(.balanceTemplate(…))`, `TrendChart` e `ProgressCache`.
 - **Produces:**
   - `EffortView`:
     - o intervalo (30 dias, 90 dias, 1 ano, tudo) e o resumo do openGym;
@@ -1190,7 +1193,7 @@ Fica para o aparelho: o Progresso abrindo com um histórico grande (a meta da se
     - o histograma em barras (Swift Charts, `BarMark`);
     - o número marcado como estimado quando o `estimated` é verdadeiro, como o openGym.
     - A parte "Esforço" aparece como o `parts` do resumo diz: com o esforço, ou com o módulo de esforço ligado e tempos registrados.
-  - `ExerciseTimeCard`: o tempo por exercício do openGym, em "Esforço" ou, com o módulo de esforço desligado, em "Levantamentos", só quando o `hasTime` do resumo é verdadeiro.
+  - `ExerciseTimeCard`: o tempo por exercício do openGym, com o `Picker` do intervalo (90 dias por padrão) e o texto do openGym sem tempos no intervalo ("Nenhuma série com tempo neste período."), em "Esforço" ou, com o módulo de esforço desligado, em "Levantamentos", só quando o `hasTime` do resumo é verdadeiro.
   - `StructuralBalanceView`:
     - o `Picker` do modelo;
     - uma linha por papel, com o exercício, o atual, a meta, o status em texto e cor, e o menu "Trocar exercício", que abre a biblioteca para escolher um;
@@ -1274,7 +1277,7 @@ Se a conta da Apple precisar da capacidade do HealthKit ligada no App ID (`app.h
 
 ### Task 15: As fotos de progresso
 
-**Depende de:** Tasks 6 e 8.
+**Depende de:** Tasks 6, 8 e 10 (o `ActivityHeatmap`).
 
 **Escolha recomendada, com a delegação do Lipe de 03/11/2026:** a escolha 11.
 
@@ -1286,7 +1289,7 @@ Se a conta da Apple precisar da capacidade do HealthKit ligada no App ID (`app.h
 - Modify: `apple/HexGym/Progress/ProgressDestination.swift` (a rota `photos`), `apple/HexGym/Progress/ProgressView.swift` (o cartão com as três últimas, em "Corpo"), `apple/Config/HexGym-Info.plist` e `apple/Config/InfoPlist.xcstrings` (`NSCameraUsageDescription`), `apple/HexGym/Localizable.xcstrings`
 
 **Interfaces:**
-- **Consumes:** `engine.photos(now:)`, `engine.compareLayout(count:)`, os casos das fotos da Task 6 pelo `AppModel.perform` (o `removePhoto` devolve o `PhotoUndo` que o "Desfazer" manda no `restorePhoto`), e o `PhotosPicker`.
+- **Consumes:** `engine.photos(now:)`, `engine.compareLayout(count:)`, o `ActivityHeatmap` da Task 10, os casos das fotos da Task 6 pelo `AppModel.perform` (o `removePhoto` devolve o `PhotoUndo` que o "Desfazer" manda no `restorePhoto`), e o `PhotosPicker`.
 - **Produces:**
   - `actor PhotoStore`:
     - `func save(_ data: Data, mime: String) throws -> MediaRef`: grava uma vez por hash, reduz para no máximo 2.048 px no lado maior, em HEIC ou JPEG, e devolve a referência com o tamanho e as dimensões.
@@ -1298,6 +1301,7 @@ Se a conta da Apple precisar da capacidade do HealthKit ligada no App ID (`app.h
     - a grade por mês, do mais novo para o mais antigo, com as contas e o aviso do openGym (o `photoNudge`, como "Faz 30 dias da última foto") em cima.
     - Tocar abre a foto inteira, com "Mudar o dia", "Apagar" e o "Desfazer".
     - "Comparar" escolhe de 2 a 9.
+    - Com alguma foto, o cartão "Dias com foto (últimos 12 meses)", com o `ActivityHeatmap` da Task 10 sobre o `grid`, a legenda "Menos" e "Mais" e a fala "{0} fotos". Tocar num dia rola a grade até ele, como o `jumpTo` do `ProgressPhotos.jsx` (linha 337).
     - Sem foto, o `ContentUnavailableView` "Nenhuma foto ainda", com "Adicionar fotos".
     - O aviso de "não coube" aparece quando o treino e o dia já têm o máximo.
   - `PhotoCompareView`: as fotos nas linhas do `compareLayout`, com a data e os dias entre elas. Com duas, um deslizador mostra a antes e a depois. O zoom de pinça vai até 4x.
@@ -1374,9 +1378,9 @@ Fica para o aparelho: a câmera com a foto anterior por cima, e o `PhotosPicker`
 - Modify: o provedor de atalhos da #144 e o `AppShortcuts.xcstrings` dele (o atalho novo), `apple/HexGym/Workout/WorkoutView.swift` (no `WorkoutLauncher.start`, a folha da pesagem antes do `session.perform(.start(...))`, só no caminho de um treino novo, e o `setWorkoutBw` logo depois do `start`), `apple/HexGym/Settings/SettingsView.swift` (o `Toggle` "Pesar antes do treino"), `apple/HexGym/RootView.swift` (o `-HexGymSheet pesar-antes`), `apple/HexGym/Localizable.xcstrings`
 
 **Interfaces:**
-- **Consumes:** `WeighInSheet(context: .beforeWorkout)` (Task 8), `AppModel.perform(.addWeighIn(…))`, `.setWorkoutBw(…)` (Task 1), `.setSetting(.weighIn(…))`, `engine.settings().weighIn` e o `isOn` do módulo `body` (o `ModuleFlags` da frente C, ou a leitura dos módulos do motor).
+- **Consumes:** `WeighInSheet(context: .beforeWorkout)` (Task 8), `AppModel.perform(.addWeighIn(…))`, `.setWorkoutBw(…)` (Task 1), `.setSetting(.weighIn(…))`, `engine.weighInBeforeWorkout()` (Task 1: o `weighIn` e o módulo `body`) e `engine.settings().weighIn` para o `Toggle`.
 - **Produces:**
-  - **A pesagem antes do treino:** com o `weighIn` ligado e o módulo `body` ligado, o "Começar treino" de um treino novo (no Início e no editor de rotina) abre a `WeighInSheet`, com "Pular" e "Começar". O peso salvo entra antes do `start`, e logo depois do `start` o `setWorkoutBw` grava no treino o peso digitado, ou `null` com "Pular", como o `startFlow` do openGym. O "Retomar" e a Siri começam sem a folha. A mudança no `WorkoutLauncher.start` é combinada com a fase 3 no PR.
+  - **A pesagem antes do treino:** com o `weighInBeforeWorkout` verdadeiro, o "Começar treino" de um treino novo (no Início e no editor de rotina) abre a `WeighInSheet`, com "Pular" e "Começar". O peso salvo entra antes do `start`, e logo depois do `start` o `setWorkoutBw` grava no treino o peso digitado, ou `null` com "Pular", como o `startFlow` do openGym. O "Retomar" e a Siri começam sem a folha. A mudança no `WorkoutLauncher.start` é combinada com a fase 3 no PR.
   - **O atalho:** `struct LogWeightIntent: AppIntent`, "Registrar peso".
     - O parâmetro do peso é um `Measurement<UnitMass>`, na unidade do perfil.
     - Grava uma pesagem de hoje com a hora de agora e o id `siri-<aleatório>`, e responde "Peso de hoje: 82,4 kg." sem abrir o app.
@@ -1415,7 +1419,7 @@ Fica para o aparelho: a Siri por voz, em pt-BR e inglês.
 - Modify: `apple/HexGym/Home/HomeView.swift` (o cartão da dica, quando há dica), `apple/HexGym/Muscles/MusclesView.swift` (no modo "Recuperação", "Registrar recuperação" e a lista da semana), `apple/HexGym/Settings/SettingsView.swift` (o `Toggle` "Dica de recuperação no Início"), `apple/HexGym/Localizable.xcstrings`
 
 **Interfaces:**
-- **Consumes:** `engine.recoveryHint(now:)`, `engine.recoverySessions(from:to:)`, `AppModel.perform(.saveRecovery(…))`, `.deleteRecovery(…)`, `.setRecoveryHint(…)` e `.dismissRecoveryHint(today:)`.
+- **Consumes:** `engine.recoveryHint(now:)` (já `nil` com o módulo `health` desligado), `engine.recoverySessions(from:to:)`, `AppModel.perform(.saveRecovery(…))`, `.deleteRecovery(…)`, `.setRecoveryHint(…)` e `.dismissRecoveryHint(today:)`.
 - **Produces:**
   - `RecoveryHintCard`: um `HexGlassCard` com o texto do motor ("Pernas ainda cansadas: hoje, treine mais leve"), "Ver músculos", que abre a aba Progresso na rota `muscles`, e "Agora não", que manda o `dismissRecoveryHint` com o dia de hoje. Sem dica, nada aparece.
   - `RecoverySessionSheet`: o tipo (sauna, gelo, massagem, mobilidade, caminhada, outro) e os minutos, com os atalhos do `RECOVERY_PRESETS` em botões. Também a data e "Salvar".
