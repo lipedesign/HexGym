@@ -63,7 +63,7 @@ import Testing
     #expect(rest.title(at: endsAt.addingTimeInterval(-1)) == "Descanso"); #expect(rest.skipLabel(at: endsAt.addingTimeInterval(-1)) == "Pular")
     #expect(rest.isOver(at: endsAt)); #expect(rest.isOver(at: endsAt.addingTimeInterval(600)))
     #expect(rest.title(at: endsAt) == "Descanso acabou"); #expect(rest.skipLabel(at: endsAt) == "Próxima série")
-    #expect(try panel(english).title(at: endsAt) == "Rest's over"); #expect(try panel(english).skipLabel(at: endsAt) == "Next set")
+    #expect(try panel(english).title(at: endsAt) == "Rest’s over"); #expect(try panel(english).skipLabel(at: endsAt) == "Next set")
     // Os tiques de 1 s começam antes do descanso e caem logo depois de cada troca do número: entre um tique
     // e o seguinte, o número não muda.
     #expect(rest.tickStart < endsAt.addingTimeInterval(-90))
@@ -134,7 +134,7 @@ import Testing
     let rest = try #require(RestPanelModel(workout: try Self.workout(entries: entries), now: before, text: portuguese, language: language))
     #expect(rest.alertTitle == "Descanso acabou"); #expect(rest.alertBody == "Agora: Supino com barra, série 2 de 3.")
     let restEN = try #require(RestPanelModel(workout: try Self.workout(entries: entries), now: before, text: english, language: language))
-    #expect(restEN.alertTitle == "Rest's over"); #expect(restEN.alertBody == "Up next: Supino com barra, set 2 of 3.")
+    #expect(restEN.alertTitle == "Rest’s over"); #expect(restEN.alertBody == "Up next: Supino com barra, set 2 of 3.")
     // Na pausa de trocar de lado: o título do aviso e o do painel são "Trocar de lado", e o tempo conta.
     let switchRest = Self.rest(total: 10, kind: "switch")
     let switching = try #require(RestPanelModel(workout: try Self.workout(rest: switchRest, entries: entries),
@@ -178,6 +178,21 @@ import Testing
     #expect(alerts.calls.last == .schedule(at: rest.endsAt.addingTimeInterval(15), title: "Descanso acabou",
                                            body: "Agora: Rosca bíceps com halteres, série 2 de 2."))
     #expect(after?.rest?.endsAt == rest.endsAt.addingTimeInterval(15))
+
+    // "−15 s": o aviso volta para o endsAt de antes (pedido do QA da rodada 1).
+    let less = try await model.perform(SessionAction.adjustRest(by: -15))
+    await effects.run(less.effects, workout: try await model.engine.activeWorkout(), now: .now, live: { nil }, play: { _ in })
+    #expect(alerts.calls.last == .schedule(at: rest.endsAt, title: "Descanso acabou", body: "Agora: Rosca bíceps com halteres, série 2 de 2."))
+    // E o "−15 s" que passa do fim acaba o descanso e cancela o aviso.
+    var steps = 0
+    while try await model.engine.activeWorkout()?.rest != nil, steps < 10 {
+      let out = try await model.perform(SessionAction.adjustRest(by: -15))
+      await effects.run(out.effects, workout: try await model.engine.activeWorkout(), now: .now, live: { nil }, play: { _ in })
+      steps += 1
+    }
+    #expect(try await model.engine.activeWorkout()?.rest == nil as ActiveWorkout.Rest?)
+    #expect(alerts.calls.last == .cancel)
+    #expect(steps >= 5 && steps <= 6)
 
     // A volta do superset acaba, e o descanso novo avisa a série seguinte, a do desenvolvimento.
     for _ in 0..<2 {

@@ -5,7 +5,8 @@
 // O primeiro é o achado da Task 6 (PR #156), o primeiro comentário da issue: um cancel feito logo depois
 // de um schedule, sem esperar, passava na frente do add ainda em curso e deixava o aviso pendurado. Com a
 // fila do SystemRestAlerts, o aviso que fica é sempre o da última chamada. O segundo confere o aviso que
-// vai ao sistema (o id, o tempo até o endsAt, o som), a permissão pedida e o app na frente sem aviso.
+// vai ao sistema (o id, o tempo até o endsAt, o som) e a permissão pedida. O terceiro chama o delegate de
+// verdade com o app na frente: só o aviso do descanso fica escondido.
 //
 //   DEVELOPER_DIR=$(node scripts/hexgym/xcode.mjs) xcodebuild -project apple/HexGym.xcodeproj -scheme HexGym \
 //     -destination id=<udid> -derivedDataPath apple/DerivedData -parallel-testing-enabled NO \
@@ -34,9 +35,12 @@ import UserNotifications
     await again.value; await later.value
     #expect(center.pending.count == 1)
 
-    // Um descanso que já acabou não agenda nada, e tira o aviso de antes.
+    // Um descanso que já acabou não agenda nada, e tira o aviso de antes, o agendado e o entregue, como o
+    // cancel (achado 4 da revisão da rodada 1).
+    let before = center.log.count
     await alerts.schedule(at: Date.now.addingTimeInterval(-1), title: "Descanso acabou", body: "")
     #expect(center.pending.isEmpty)
+    #expect(Array(center.log.dropFirst(before)) == ["remove pending", "remove delivered"])
   }
 
   @Test func theAlertGoesToTheSystemAtEndsAtWithSoundAndPermission() async throws {
@@ -59,8 +63,46 @@ import UserNotifications
     // A permissão: o alerta e o som.
     await alerts.requestPermission()
     #expect(center.authorizations == [[.alert, .sound]])
-    // Com o app na frente, o aviso não aparece: o anel e o háptico já avisam.
-    #expect(RestAlertPresenter.foreground.isEmpty)
+  }
+
+  // O delegate de verdade, chamado como o sistema chama (achados 2 e 3 da revisão da rodada 1). Com o app
+  // ativo, o aviso do descanso não aparece, porque o anel e o háptico já avisam; um outro aviso do app
+  // aparece como o sistema mostra, com a faixa, a lista e o som. Com o app no fundo, mas ainda rodando, o
+  // sistema chama o delegate do mesmo jeito, e aí o aviso do descanso aparece.
+  @Test func withTheAppInFrontOnlyTheRestAlertStaysHidden() async throws {
+    let rest = try await Self.present(RestAlert.id, appActive: true)
+    #expect(rest.identifier == "hexgym.rest"); #expect(rest.options == [])
+    let other = try await Self.present("hexgym.outro", appActive: true)
+    #expect(other.identifier == "hexgym.outro"); #expect(other.options == [.banner, .list, .sound])
+    let behind = try await Self.present(RestAlert.id, appActive: false)
+    #expect(behind.identifier == "hexgym.rest"); #expect(behind.options == [.banner, .list, .sound])
+  }
+
+  // O aviso com o id dado, entregue ao delegate como o sistema entrega, fora do ator principal.
+  nonisolated static func present(_ identifier: String, appActive: Bool) async throws
+    -> (identifier: String, options: UNNotificationPresentationOptions) {
+    let notification = try notification(identifier)
+    let presenter = RestAlertPresenter(isActive: { appActive })
+    let options = await presenter.userNotificationCenter(.current(), willPresent: notification)
+    return (notification.request.identifier, options)
+  }
+
+  // Um UNNotification com o pedido dado. O UserNotifications não tem um init público para ele: o aviso sai
+  // de um arquivo vazio do NSKeyedArchiver, e o pedido e a data entram pelo KVC, o caminho de sempre para
+  // testar um delegate de avisos.
+  nonisolated static func notification(_ identifier: String) throws -> UNNotification {
+    let archiver = NSKeyedArchiver(requiringSecureCoding: false)
+    archiver.finishEncoding()
+    let unarchiver = try NSKeyedUnarchiver(forReadingFrom: archiver.encodedData)
+    unarchiver.requiresSecureCoding = false
+    let notification = try #require(UNNotification(coder: unarchiver))
+    let content = UNMutableNotificationContent()
+    content.title = "Descanso acabou"
+    let request = UNNotificationRequest(identifier: identifier, content: content,
+                                        trigger: UNTimeIntervalNotificationTrigger(timeInterval: 60, repeats: false))
+    notification.setValue(request, forKey: "request")
+    notification.setValue(Date.now, forKey: "date")
+    return notification
   }
 }
 

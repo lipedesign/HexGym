@@ -40,7 +40,7 @@ nonisolated struct RestText: Equatable, Sendable {
     self.locale = Locale(identifier: portuguese ? "pt-BR" : "en")
     func text(_ key: String) -> String { AppText.text(key, locale: locale) }
     rest = text("Rest")
-    restOver = text("Rest's over")
+    restOver = text("Rest’s over")
     switchSides = text("Switch sides")
     skip = text("Skip")
     nextSet = text("Next set")

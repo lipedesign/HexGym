@@ -10,13 +10,15 @@
 // chamada entra numa fila serial, na hora em que é feita, e só roda depois da de antes acabar: o aviso que
 // fica é sempre o da última chamada.
 //
-// Com o app na frente, o aviso não aparece (o willPresent devolve []), porque o anel e o háptico já
-// avisam. A permissão (.alert e .sound) é pedida no começo do treino (WorkoutSession, no .start); a
+// Com o app ativo, na frente, o aviso do descanso não aparece (o willPresent devolve [] para o
+// hexgym.rest), porque o anel e o háptico já avisam; outro aviso do app segue o padrão do sistema. A
+// permissão (.alert e .sound) é pedida no começo do treino (WorkoutSession, no .start); a
 // resposta fica no sistema, que só pergunta da primeira vez, e nada muda no documento. Sem permissão, o
 // descanso funciona igual dentro do app, e o add não entrega nada.
 
 import Foundation
 import os
+import UIKit
 import UserNotifications
 
 // O que o SystemRestAlerts usa do UNUserNotificationCenter, para os testes trocarem por um falso.
@@ -70,9 +72,10 @@ extension UNUserNotificationCenter: RestNotificationCenter {}
   @discardableResult func scheduled(at endsAt: Date, title: String, body: String) -> Task<Void, Never> {
     enqueue { center in
       let interval = endsAt.timeIntervalSinceNow
-      // Um descanso que já acabou não agenda nada; o aviso de antes sai, como num cancel.
+      // Um descanso que já acabou não agenda nada; o aviso de antes sai, o agendado e o entregue, como
+      // num cancel.
       guard interval > 0 else {
-        center.removePendingNotificationRequests(withIdentifiers: [RestAlert.id])
+        Self.remove(from: center)
         return
       }
       let content = UNMutableNotificationContent()
@@ -89,10 +92,13 @@ extension UNUserNotificationCenter: RestNotificationCenter {}
   }
 
   @discardableResult func cancelled() -> Task<Void, Never> {
-    enqueue { center in
-      center.removePendingNotificationRequests(withIdentifiers: [RestAlert.id])
-      center.removeDeliveredNotifications(withIdentifiers: [RestAlert.id])
-    }
+    enqueue { center in Self.remove(from: center) }
+  }
+
+  // Tira o aviso do descanso: o agendado e o que já tocou.
+  private static func remove(from center: any RestNotificationCenter) {
+    center.removePendingNotificationRequests(withIdentifiers: [RestAlert.id])
+    center.removeDeliveredNotifications(withIdentifiers: [RestAlert.id])
   }
 
   // Uma chamada depois da de antes, na ordem em que entraram.
@@ -108,12 +114,31 @@ extension UNUserNotificationCenter: RestNotificationCenter {}
   }
 }
 
-// O delegate do centro: com o app na frente, o aviso do descanso não aparece, nem com som.
+// O delegate do centro: com o app ativo, na frente, o aviso do descanso não aparece, nem com som. Só o dele:
+// um outro aviso do app, que venha depois, aparece como o sistema mostra por padrão (a faixa, o som e a
+// lista).
+//
+// O sistema chama o willPresent também com o app no fundo, enquanto ele ainda roda (visto no simulador: o
+// app foi para o fundo, os Ajustes estavam na frente, e o aviso chegou ao delegate seis segundos depois).
+// Por isso o [] vale só com o app ativo, conferido na hora; no fundo, o aviso do descanso aparece também.
 nonisolated final class RestAlertPresenter: NSObject, UNUserNotificationCenterDelegate {
-  static let foreground: UNNotificationPresentationOptions = []
+  static let others: UNNotificationPresentationOptions = [.banner, .list, .sound]
+
+  // Se o app está ativo, na frente, na hora em que o aviso chega. Os testes dão o valor.
+  private let isActive: @MainActor @Sendable () -> Bool
+
+  init(isActive: @escaping @MainActor @Sendable () -> Bool = { UIApplication.shared.applicationState == .active }) {
+    self.isActive = isActive
+  }
+
+  static func options(for identifier: String, appActive: Bool) -> UNNotificationPresentationOptions {
+    identifier == RestAlert.id && appActive ? [] : others
+  }
 
   func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
     -> UNNotificationPresentationOptions {
-    Self.foreground
+    let identifier = notification.request.identifier
+    let active = await isActive()
+    return Self.options(for: identifier, appActive: active)
   }
 }
