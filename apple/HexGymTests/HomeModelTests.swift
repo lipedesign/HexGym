@@ -268,7 +268,7 @@ import Testing
 // da lista, e as contas dos testes caem.
 private func routine(_ id: String, _ name: String, _ glyph: String, _ exercises: [String]) -> RoutineSummary? {
   let slots = exercises.enumerated().map { index, name in
-    #"{"id":"\#(index)","name":"\#(name)","known":true,"setsReps":"3 × 8","increment":2.5,"repStep":1}"#
+    #"{"id":"\#(index)","name":"\#(name)","known":true,"setsReps":"3 × 8","target":"3 × 8","increment":2.5,"repStep":1}"#
   }.joined(separator: ",")
   let text = #"{"id":"\#(id)","name":"\#(name)","glyph":"\#(glyph)","slots":[\#(slots)],"muscles":{},"days":[]}"#
   return try? JSONDecoder().decode(RoutineSummary.self, from: Data(text.utf8))

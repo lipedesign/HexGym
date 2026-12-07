@@ -18,9 +18,11 @@
 // pode trazer um pedaço do documento.
 //
 // Escolha recomendada, com a delegação do Lipe de 03/11/2026: "Nenhum exercício" no lugar de "0
-// exercícios"; os dias curtos na linha e por extenso no VoiceOver; a carga ao lado do setsReps na linha
-// do exercício, quando há; o rótulo "em superset com <nome>" no VoiceOver; a faixa "Rotina apagada" por
-// 5 s, e por 15 s com o VoiceOver ligado, para dar tempo de chegar ao "Desfazer".
+// exercícios"; os dias curtos na linha e por extenso no VoiceOver; o rótulo "em superset com <nome>" no
+// VoiceOver; a faixa "Rotina apagada" por 5 s, e por 15 s com o VoiceOver ligado, para dar tempo de
+// chegar ao "Desfazer". Desde a issue #163, a linha do exercício é o alvo inteiro que o motor escreve (o
+// target, o mesmo da tela do treino, com a carga e o "por lado"), e o VoiceOver diz esse mesmo texto,
+// como no cartão do treino.
 
 import Foundation
 import HexDesign
@@ -132,7 +134,8 @@ nonisolated struct SlotRow: Identifiable, Equatable, Sendable {
   let name: String
   let known: Bool
   let setsReps: String
-  // O setsReps e, quando há, a carga ("3 × 10 · 60 kg").
+  // O alvo do motor ("3 × 16-20 · 10 kg · 8-10/lado"), com o espaço inseparável antes de cada "·", para
+  // a linha não quebrar começando por ele.
   let detail: String
   let superset: Mark?
   // O menu da linha: "Juntar com o próximo" quando há um próximo fora deste superset; "Separar" quando
@@ -145,14 +148,12 @@ nonisolated struct SlotRow: Identifiable, Equatable, Sendable {
 nonisolated struct RoutineEditorModel: Sendable {
   let rows: [RoutineRow]
   private let summaries: [String: RoutineSummary]
-  private let unit: WeightUnit
   private let text: RoutineEditorText
   private let language: Locale
 
   // O language é o idioma dos nomes, o do motor: a primeira letra do nome de um exercício sobe pela
   // regra dele, como na biblioteca. Sem ele, o idioma da tela.
-  init(routines: [RoutineSummary], weekStart: Int, unit: WeightUnit = .kg, text: RoutineEditorText, language: Locale? = nil) {
-    self.unit = unit
+  init(routines: [RoutineSummary], weekStart: Int, text: RoutineEditorText, language: Locale? = nil) {
     self.text = text
     self.language = language ?? text.locale
     summaries = Dictionary(routines.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -179,13 +180,11 @@ nonisolated struct RoutineEditorModel: Sendable {
         : index == group.first ? .first : index == group.last ? .last : .middle
       let partners = group.filter { $0 != index }.map { LibraryNames.capitalized(slots[$0].name, language: language) }
       let name = LibraryNames.capitalized(slot.name, language: language)
-      let load = Self.load(slot, unit: unit, locale: text.locale)
-      var spoken = [name, slot.setsReps]
-      if let load { spoken.append(load.spoken) }
+      var spoken = [name, slot.target]
       if !partners.isEmpty { spoken.append(text.superset(with: partners)) }
       return SlotRow(
         id: ids[index], exerciseID: slot.id, name: name, known: slot.known,
-        setsReps: slot.setsReps, detail: ([slot.setsReps] + (load.map { [$0.text] } ?? [])).joined(separator: LibraryNames.separator),
+        setsReps: slot.setsReps, detail: Self.line(slot.target),
         superset: mark, canJoinNext: index + 1 < slots.count && !group.contains(index + 1), canSeparate: mark != nil,
         spoken: spoken.joined(separator: ", "))
     }
@@ -214,6 +213,17 @@ nonisolated struct RoutineEditorModel: Sendable {
       seen[id] = occurrence + 1
       return "\(id)#\(occurrence)"
     }
+  }
+
+  // O alvo do motor como a linha do editor o mostra: o espaço antes de cada "·" e o entre um número e a
+  // unidade dele ("10 kg", "20 min", "3 séries") viram o espaço inseparável, e o hífen e a barra no meio
+  // de uma palavra ("16-20", "8-10/lado") levam o juntor invisível (U+2060) depois deles. Assim a linha
+  // quebra só depois de um "·" e nunca separa o "10" do "kg" nem o "8-10/" do "lado" (AX5, issue #163).
+  // O VoiceOver lê o alvo do motor como ele é.
+  static func line(_ target: String) -> String {
+    target.replacing(" · ", with: LibraryNames.separator)
+      .replacing(/(\d) (?=\p{L})/) { "\($0.output.1)\u{00A0}" }
+      .replacing(/([\p{L}\d])([-\/])(?=[\p{L}\d])/) { "\($0.output.1)\($0.output.2)\u{2060}" }
   }
 
   // A posição de uma linha, pelo id dela, nos exercícios que o motor tem agora. Nil quando ela saiu.
@@ -248,12 +258,6 @@ nonisolated struct RoutineEditorModel: Sendable {
     while first > 0, slots[first - 1].superset == id { first -= 1 }
     while last + 1 < slots.count, slots[last + 1].superset == id { last += 1 }
     return Array(first...last)
-  }
-
-  // A carga escrita e falada, quando há.
-  private static func load(_ slot: SlotSummary, unit: WeightUnit, locale: Locale) -> (text: String, spoken: String)? {
-    guard let weight = slot.weight, weight > 0 else { return nil }
-    return ("\(WorkoutFormat.load(weight, locale: locale)) \(unit.rawValue)", WorkoutFormat.spokenLoad(weight, unit: unit, locale: locale))
   }
 }
 
@@ -480,7 +484,7 @@ nonisolated enum RoutineActionError: Error {
     do {
       let settings = RoutineSettings(try await engine.settings())
       let language = Locale(identifier: try await engine.load().language)
-      let model = RoutineEditorModel(routines: try await engine.routines(), weekStart: settings.weekStart, unit: settings.unit,
+      let model = RoutineEditorModel(routines: try await engine.routines(), weekStart: settings.weekStart,
                                      text: RoutineEditorText(locale: locale), language: language)
       // Uma ação saiu enquanto o motor era lido: a tela já mostra o resultado dela, e a leitura do fim
       // dela vem depois.
@@ -647,7 +651,7 @@ nonisolated enum RoutineActionError: Error {
     do {
       settings = RoutineSettings(try await engine.settings())
       let language = Locale(identifier: try await engine.load().language)
-      let model = RoutineEditorModel(routines: try await engine.routines(), weekStart: settings.weekStart, unit: settings.unit, text: text,
+      let model = RoutineEditorModel(routines: try await engine.routines(), weekStart: settings.weekStart, text: text,
                                      language: language)
       // Uma ação saiu enquanto o motor era lido: a tela já mostra o resultado dela, e a leitura do fim
       // dela vem depois.

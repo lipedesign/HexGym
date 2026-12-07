@@ -1,6 +1,6 @@
 // O editor de uma rotina (Task 11 do plano da fase 2, issue #98), aberto de uma linha da aba Rotinas: o
 // nome (um TextField da Apple, "Nome da rotina"), o ícone (um Menu da Apple com os 20 glyphs, nos quatro
-// grupos do openGym) e a lista dos exercícios. Cada linha tem o nome e o setsReps (e a carga, quando há),
+// grupos do openGym) e a lista dos exercícios. Cada linha tem o nome e o alvo (a carga e o "por lado", issue #163),
 // abre o SlotEditor numa tela que sobe, muda de lugar pelo .onMove e, no deslizar, tem "Remover" e
 // "Trocar exercício". Dois exercícios seguidos viram superset pelo menu da linha ("Juntar com o próximo"
 // e "Separar"), com a marca do superset na lateral das linhas dele, e o VoiceOver diz com quem a linha
@@ -92,6 +92,17 @@ struct RoutineEditorView: View {
     .navigationTitle("Edit routine")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
+      // Nos tamanhos de acessibilidade, o título da barra diminui até caber ao lado do "Começar" e do
+      // "Editar", onde ele saía cortado ("Editar r...", issue #163).
+      if typeSize.isAccessibilitySize {
+        ToolbarItem(placement: .principal) {
+          Text("Edit routine")
+            .font(.headline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .accessibilityAddTraits(.isHeader)
+        }
+      }
       if let door {
         ToolbarItem(placement: .topBarTrailing) {
           Button(door.launcher.hasWorkout ? "Resume" : "Start") { start(door.launcher) }
@@ -257,6 +268,10 @@ struct RoutineEditorView: View {
     if RoutinesLaunch.scroll == "bottom" {
       try? await Task.sleep(for: .milliseconds(600))
       proxy.scrollTo(EditorAnchor.bottom, anchor: .bottom)
+    } else if let index = RoutinesLaunch.scroll.flatMap({ $0.hasPrefix("slot:") ? Int($0.dropFirst(5)) : nil }),
+              let row = screen.content?.slots[safe: index] {
+      try? await Task.sleep(for: .milliseconds(600))
+      proxy.scrollTo(row.id, anchor: .top)
     }
     if let index = RoutinesLaunch.slot {
       slotEditor = await screen.slotEditor(at: index)
@@ -367,7 +382,7 @@ private struct GlyphMenuLabel: View {
   }
 }
 
-// Uma linha de exercício: a marca do superset na lateral, o nome, que quebra a linha, e o setsReps
+// Uma linha de exercício: a marca do superset na lateral, o nome, que quebra a linha, e o alvo
 // embaixo. O desconhecido leva o símbolo da dúvida.
 private struct SlotListRow: View {
   let row: SlotRow
