@@ -8,6 +8,7 @@ import { freshState, stateFromSaved } from '../../../../frontend/src/lib/state-c
 import { stateJson } from '../../../../frontend/src/lib/state-json.js'
 import * as actions from './actions.js'
 import * as library from './library.js'
+import * as numbers from './numbers.js'
 import * as measure from './measure.js'
 import * as motivation from './motivation.js'
 import * as plans from './plans.js'
@@ -238,6 +239,53 @@ export function weighInBeforeWorkout() {
 
 export function weighInCheck(w) {
   return JSON.stringify(weight.weighInCheck(opened(), { w }))
+}
+
+// Os números do Progresso (numbers.js), sem mudar nada: o resumo da visão geral, a atividade do ano
+// ('time' ou 'vol'), os exercícios com histórico, o progresso de um exercício (a métrica ou null, o
+// intervalo em dias, 0 para tudo), a calculadora de 1RM (o RIR e a fórmula podem ser null), o esforço
+// e o tempo por exercício nos últimos dias (0 para tudo), o equilíbrio estrutural (o modelo ou null),
+// o relatório ('7d', '4w', '3m' ou 'custom', com o começo e o fim ou null) e as regras da sequência. O
+// instante é em ms. A regra da sequência, as metas de cardio e o exercício de um papel mudam pelas
+// ações do apply (actions.js).
+export function progressSummary(now) {
+  return JSON.stringify(numbers.progressSummary(opened(), { now }))
+}
+
+export function activity(metric, now) {
+  return JSON.stringify(numbers.activity(opened(), { metric, now }))
+}
+
+export function exercisesWithHistory(query) {
+  return JSON.stringify(numbers.exercisesWithHistory(opened(), { query }))
+}
+
+export function exerciseProgress(exId, metric, range, now) {
+  return JSON.stringify(numbers.exerciseProgress(opened(), { exId, metric, range, now }))
+}
+
+export function oneRepMax(w, r, rir, formula) {
+  return JSON.stringify(numbers.oneRepMax(opened(), { w, r, rir, formula }))
+}
+
+export function effort(days, now) {
+  return JSON.stringify(numbers.effort(opened(), { days, now }))
+}
+
+export function exerciseTime(days, now) {
+  return JSON.stringify(numbers.exerciseTime(opened(), { days, now }))
+}
+
+export function structuralBalance(template) {
+  return JSON.stringify(numbers.structuralBalance(opened(), { template }))
+}
+
+export function report(range, from, to, now) {
+  return JSON.stringify(numbers.report(opened(), { range, from, to, now }))
+}
+
+export function streakRules() {
+  return JSON.stringify(numbers.streakRules(opened()))
 }
 
 // As medidas do corpo (measure.js), sem mudar nada: a tela de medidas, com a medida escolhida (a

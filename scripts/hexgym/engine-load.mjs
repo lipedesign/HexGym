@@ -44,6 +44,10 @@
 //                    o primeiro dia de cada exercício);
 //   lembrete         o HexEngine.reminderPlan(now, 14), as notificações do lembrete e do empurrão dos
 //                    próximos 14 dias, com o rodízio do programa decidindo cada dia;
+//   progresso        o HexEngine.progressSummary(now) e o HexEngine.activity('time', now), a visão
+//                    geral do Progresso (numbers.js, Task 3 do plano da frente B da fase 5);
+//   exercício        o HexEngine.exerciseProgress do exercício com mais sessões, na métrica e1rm, no
+//                    intervalo "Tudo";
 //   structuredClone  se a cópia de um objeto com Date, Map, Set e referência circular é igual ao
 //                    original e não é o mesmo objeto.
 // A tabela usa a mediana das cinco rodadas em cada tempo, e o structuredClone precisa dar certo nas
@@ -53,7 +57,9 @@
 // 2, escolha recomendada, com a delegação do Lipe de 03/11/2026, tiradas do toque de 100 ms): o
 // catálogo até 400 ms e a busca até 100 ms, a primeira e a de depois do restore (Task 5), e as duas
 // também ao reabrir com outros apelidos (Task 9). As das leituras dos programas e do rodízio (Task 1 do
-// plano da fase 5C, seção 8.13) e as dos desafios e do lembrete (Task 2): até 30 ms cada uma. Fora delas, o script sai com 1. A descompressão
+// plano da fase 5C, seção 8.13) e as dos desafios e do lembrete (Task 2): até 30 ms cada uma. As do
+// Progresso (Task 3 do plano da frente B da fase 5): o resumo com a atividade até 150 ms, e o progresso
+// de um exercício até 100 ms, o toque. Fora delas, o script sai com 1. A descompressão
 // dos pacotes, que no app é do Swift, fica fora da medida do jsc.
 //
 // Chamado pelo scripts/hexgym/check.mjs, na parte load, ele grava no arquivo que o check.mjs passa
@@ -91,10 +97,12 @@ const TICK_MS = 30
 const CATALOGUE_MS = 400
 const SEARCH_MS = 100
 const PLANS_MS = 30
+const PROGRESS_MS = 150
+const EXERCISE_MS = 100
 // A busca da medida: o nome do supino em pt-BR, que o founder procura.
 const QUERY = 'supino'
 const METAS = ['evaluate + idioma + restore', 'tick', 'catálogo', 'busca', 'busca depois do restore', 'reabrir com outros apelidos', 'programas', 'rodízio',
-  'desafios', 'lembrete', 'structuredClone']
+  'desafios', 'lembrete', 'progresso', 'exercício', 'structuredClone']
 // Os dias da agenda do lembrete medida, os 14 que o app agenda (escolha 7 do plano da fase 5C).
 const REMINDER_DAYS = 14
 // A variável em que o check.mjs passa o arquivo da conta (o COUNT_FILE de lá).
@@ -198,6 +206,8 @@ export function overBudget(results, slack = 1) {
   if (!(results.rotation <= PLANS_MS * slack)) over.push(`rodízio: ${round(results.rotation)} ms (meta ${round(PLANS_MS * slack)})`)
   if (!(results.challenges <= PLANS_MS * slack)) over.push(`desafios: ${round(results.challenges)} ms (meta ${round(PLANS_MS * slack)})`)
   if (!(results.reminderPlan <= PLANS_MS * slack)) over.push(`lembrete: ${round(results.reminderPlan)} ms (meta ${round(PLANS_MS * slack)})`)
+  if (!(results.progress <= PROGRESS_MS * slack)) over.push(`progresso: ${round(results.progress)} ms (meta ${round(PROGRESS_MS * slack)})`)
+  if (!(results.exercise <= EXERCISE_MS * slack)) over.push(`exercício: ${round(results.exercise)} ms (meta ${round(EXERCISE_MS * slack)})`)
   if (results.structuredClone !== true) over.push('structuredClone diferente no JavaScriptCore')
   return over
 }
@@ -334,6 +344,19 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, progr
   const plan = JSON.parse(HexEngine.reminderPlan(Date.now(), reminderDays))
   const reminderPlan = ms(t, preciseTime())
   if (!plan.reminder.on || !plan.slots.length) throw new Error(`a agenda do lembrete devia ter notificações: ${JSON.stringify(plan.reminder)}`)
+  // O Progresso, a primeira leitura de cada uma no contexto: a visão geral com o mapa de atividade, e
+  // o progresso do exercício com mais sessões (a lista dele fica fora da medida), no 1RM estimado e em
+  // "Tudo".
+  t = preciseTime()
+  const overview = JSON.parse(HexEngine.progressSummary(Date.now()))
+  const weeks = JSON.parse(HexEngine.activity('time', Date.now())).weeks.length
+  const progress = ms(t, preciseTime())
+  if (overview.tiles.workouts < 1 || weeks !== 53) throw new Error(`o Progresso veio vazio: ${overview.tiles.workouts} treinos, ${weeks} semanas`)
+  const top = JSON.parse(HexEngine.exercisesWithHistory('')).reduce((a, b) => (b.sessions > a.sessions ? b : a))
+  t = preciseTime()
+  const curve = JSON.parse(HexEngine.exerciseProgress(top.id, 'e1rm', 0, Date.now()))
+  const exercise = ms(t, preciseTime())
+  if (!curve.points.length) throw new Error(`o progresso de ${top.id} veio sem pontos`)
 
   // Igual peça por peça, sem dividir nenhum objeto com o original e com a volta no lugar: cada
   // objeto do original corresponde a um só da cópia.
@@ -358,7 +381,7 @@ function measure(enginePath, docPath, ticks, enPath, langPath, tag, query, progr
 
   print(JSON.stringify({
     evaluate, language, restore, tick: median(times), reads: median(reads), fatigue, catalogue, search, searchAfterRestore, catalogueAfterAliases, searchAfterAliases,
-    programmes, rotation, challenges, reminderPlan, structuredClone: same(original, copy),
+    programmes, rotation, challenges, reminderPlan, progress, exercise, structuredClone: same(original, copy),
     workouts: S.workouts.length, ticks: times.length, listed, found,
   }))
 }
@@ -380,7 +403,7 @@ function runJsc(jsc, files) {
   } catch {
     throw new Error(`o jsc não deu o JSON da medição:\n${said}`)
   }
-  for (const k of ['evaluate', 'language', 'restore', 'tick', 'reads', 'fatigue', 'catalogue', 'search', 'searchAfterRestore', 'catalogueAfterAliases', 'searchAfterAliases', 'programmes', 'rotation', 'challenges', 'reminderPlan']) {
+  for (const k of ['evaluate', 'language', 'restore', 'tick', 'reads', 'fatigue', 'catalogue', 'search', 'searchAfterRestore', 'catalogueAfterAliases', 'searchAfterAliases', 'programmes', 'rotation', 'challenges', 'reminderPlan', 'progress', 'exercise']) {
     if (!Number.isFinite(out[k])) throw new Error(`a medição do jsc veio sem ${k}: ${line}`)
   }
   if (typeof out.structuredClone !== 'boolean' || out.ticks !== TICKS) throw new Error(`a medição do jsc veio incompleta: ${line}`)
@@ -409,6 +432,8 @@ function table(results, runs, { total, slack, tag }) {
     ['rodízio (o do programa, com a passada andando)', ms(results.rotation), each('rotation'), meta(PLANS_MS)],
     ['desafios (os três do mês, sobre o histórico inteiro)', ms(results.challenges), each('challenges'), meta(PLANS_MS)],
     [`lembrete (a agenda de ${REMINDER_DAYS} dias, com o empurrão)`, ms(results.reminderPlan), each('reminderPlan'), meta(PLANS_MS)],
+    ['progresso (o resumo e a atividade por tempo)', ms(results.progress), each('progress'), meta(PROGRESS_MS)],
+    ['exercício (o 1RM estimado do de mais sessões, em "Tudo")', ms(results.exercise), each('exercise'), meta(EXERCISE_MS)],
     ['structuredClone', results.structuredClone ? 'igual nas 5' : 'diferente', runs.map(r => (r.structuredClone ? 'igual' : 'diferente')).join(', '), 'igual'],
   ]
   return [
@@ -501,6 +526,8 @@ export async function main(argv = [], { jsc = JSC, env = process.env } = {}) {
       rotation: median(runs.map(r => r.rotation)),
       challenges: median(runs.map(r => r.challenges)),
       reminderPlan: median(runs.map(r => r.reminderPlan)),
+      progress: median(runs.map(r => r.progress)),
+      exercise: median(runs.map(r => r.exercise)),
       listed: runs[0].listed,
       structuredClone: runs.every(r => r.structuredClone),
     }

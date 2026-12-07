@@ -182,6 +182,18 @@ export async function buildCases(load) {
   ]
   for (const ws of [0, 1]) add(`semanas das pesagens em volta da volta do horário de verão, começando ${ws ? 'na segunda' : 'no domingo'}`, 'bodyweight.js', 'weeklyWeights', [log, ws])
 
+  // Os números do Progresso (Task 3 do plano da frente B da fase 5, Foco da revisão 2): a sequência
+  // dos cinco treinos terminados no dia seguinte ao mais novo, com a semana começando no domingo e na
+  // segunda, e o tempo por exercício pelas séries marcadas, que o numbers.js lê do lib. O treino que
+  // cruza a meia-noite conta no dia em que começou (o workoutDay), e a semana dele também. Os treinos
+  // vão só com o que as duas funções leem, porque cada campo a mais pesa nos arquivos gravados.
+  const done = [...finished].sort((a, b) => a.start - b.start)
+  const dayAfter = isoOf(new Date(done.at(-1).start + 24 * HOUR))
+  const days = done.map(({ d, start }) => ({ d, start }))
+  for (const ws of [0, 1]) add(`sequência dos cinco treinos no dia seguinte ao último, começando ${ws ? 'na segunda' : 'no domingo'}`, 'streak.js', 'streakInfo', [{ weekStart: ws, workouts: days }, dayAfter])
+  const ticked = done.map(({ start, end, entries }) => ({ start, end, entries: entries.map(e => ({ id: e.id, sets: e.sets.map(({ done, at, w, r }) => ({ done, at, w, r })) })) }))
+  add('tempo por exercício dos cinco treinos', 'exercise-time.js', 'exerciseTimeRows', [ticked, 0])
+
   // As medidas de 30 dias (Task 2 do plano da frente B da fase 5, Foco da revisão 2): a série da
   // cintura, contada às 23:50 da segunda depois da volta do horário de verão em Zurique, com as medições
   // no meio-dia local de cada dia. O primeiro dia fica um dia antes do corte de 30 dias, o segundo é o

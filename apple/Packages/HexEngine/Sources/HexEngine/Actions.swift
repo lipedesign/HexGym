@@ -87,6 +87,10 @@ public struct SlotFields: Codable, Equatable, Sendable {
 // nil para seguir o kg ou lb do peso) é da Task 2 e não converte nada guardado.
 public enum SettingChange: Encodable, Equatable, Sendable {
   case unit(String), body(String), weekStart(Int), restSec(Int), effort(String), weighIn(Bool), bwDaily(String)
+  // Os da Task 3 da frente B da fase 5: a métrica do mapa de atividade ("time" ou "vol"), a fórmula do
+  // 1RM (uma do FORMULAS do onerm.js ou "weighted") e o modelo do equilíbrio estrutural (um id do
+  // TEMPLATES).
+  case heatmapMetric(String), oneRmFormula(String), balanceTemplate(String)
   case measureUnit(String?)
 
   // A chave do documento e o valor, como o settings.set do actions.js recebe.
@@ -99,13 +103,17 @@ public enum SettingChange: Encodable, Equatable, Sendable {
     case .effort: "effort"
     case .weighIn: "weighIn"
     case .bwDaily: "bwDaily"
+    case .heatmapMetric: "heatmapMetric"
+    case .oneRmFormula: "oneRmFormula"
+    case .balanceTemplate: "balanceTemplate"
     case .measureUnit: "measureUnit"
     }
   }
 
   var value: JSONValue {
     switch self {
-    case .unit(let v), .body(let v), .effort(let v), .bwDaily(let v): .string(v)
+    case .unit(let v), .body(let v), .effort(let v), .bwDaily(let v), .heatmapMetric(let v), .oneRmFormula(let v), .balanceTemplate(let v):
+      .string(v)
     case .weekStart(let v), .restSec(let v): .number(Double(v))
     case .weighIn(let v): .bool(v)
     case .measureUnit(let v): v.map(JSONValue.string) ?? .null
@@ -199,6 +207,12 @@ public enum EngineAction: Encodable, Sendable {
   // As rotinas e os dias de descanso ("rest"), na ordem. A lista vazia para a passada e fica no rodízio.
   case rotationSave([String])
   case rotationStart, rotationStop, rotationRestart
+  // Os números (Task 3 da frente B da fase 5). O overrideBalance troca o exercício de um papel do modelo
+  // do perfil, e nil volta ao do modelo. O setStreakRule vale da semana de today em diante ("2026-12-07";
+  // nil é o dia do now). O setCardioGoals grava as metas semanais de cardio, a primeira em destaque.
+  case overrideBalance(roleId: String, exerciseId: String?)
+  case setStreakRule(rule: String, today: String?)
+  case setCardioGoals([CardioGoal])
   // Os desafios, os módulos e o lembrete (motivation.js e Motivation.swift, Task 2 do plano da fase 5C).
   // O month é o "AAAA-MM" da leitura challenges(now:), até o mês de agora: o challengesSync guarda os
   // desafios do mês na primeira vez e os feitos novos (só onde o cartão aparece), e o challengesHide
@@ -212,10 +226,11 @@ public enum EngineAction: Encodable, Sendable {
   case reminderSet(on: Bool, time: String, nudge: Bool, tone: NudgeTone)
 
   private enum Keys: String, CodingKey {
-    case type, name, id, glyph, from, to, snapshot, routineId, exerciseIds, at, index, exerciseId, fields, day, routineIds, planId
+    case type, name, id, glyph, from, to, snapshot, routineId, roleId, exerciseIds, at, index, exerciseId, fields, day, routineIds, planId
     case key, value
     case weeks, n, deload, rpe, targets, starterId, bump, mode, sequence
     case d, w, undo, targetW, rateGoal, bw
+    case rule, today, goals
     case values, note, enabled, unit
     case month, on, preset, time, nudge, tone
   }
@@ -334,6 +349,14 @@ public enum EngineAction: Encodable, Sendable {
       try type("rotation.stop")
     case .rotationRestart:
       try type("rotation.restart")
+    // O exerciseId nil vai como null: o motor confere que a chave veio.
+    case .overrideBalance(let roleID, let exerciseID):
+      try type("balance.override"); try c.encode(roleID, forKey: .roleId)
+      try c.encode(exerciseID, forKey: .exerciseId)
+    case .setStreakRule(let rule, let today):
+      try type("streakRule.set"); try c.encode(rule, forKey: .rule); try c.encodeIfPresent(today, forKey: .today)
+    case .setCardioGoals(let goals):
+      try type("cardioGoals.set"); try c.encode(goals, forKey: .goals)
     case .challengesSync(let month):
       try type("challenges.sync"); try c.encode(month, forKey: .month)
     case .challengesHide(let month):
@@ -420,6 +443,10 @@ public struct DocumentSettings: Codable, Equatable, Sendable {
   public let unit: String, body: String, weekStart: Int, restSec: Int, effort: String?
   public var weighIn: Bool? = nil
   public var bwDaily: String? = nil
+  // Os da Task 3 da frente B da fase 5: "time" ou "vol", a fórmula do 1RM e o modelo do equilíbrio.
+  public var heatmapMetric: String? = nil
+  public var oneRmFormula: String? = nil
+  public var balanceTemplate: String? = nil
   public var measureUnit: String? = nil
 
   public var asksWeighIn: Bool { weighIn ?? true }
