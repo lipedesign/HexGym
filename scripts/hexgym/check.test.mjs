@@ -21,7 +21,8 @@
 // esperam também a dele. A issue #62 pôs o HexDesign logo depois do HexStore: o teste dela vem no
 // fim, e os mesmos dois esperam também a rodada do HexDesign. A issue #95 pôs o HexBody logo depois
 // do HexDesign: os mesmos dois esperam também a rodada dele, e o teste da #62 prende as duas. A issue
-// #199 pôs o HexSync logo depois do HexBody, e os mesmos dois esperam também a rodada dele.
+// #199 pôs o HexSync logo depois do HexBody, e os mesmos dois esperam também a rodada dele. A issue
+// #242 pôs o WatchCore por último, logo depois do HexSync, e os mesmos dois esperam também a dele.
 // Os quatro da issue #22 (a parte app e a conta do xcodebuild test) vêm depois, com um xcodebuild e um
 // xcrun de mentira numa pasta temporária, e nenhum roda o Xcode nem um simulador de verdade.
 // A issue #90 pôs a rodada "idiomas em dia" no começo da parte engine, antes do script do motor: o
@@ -260,10 +261,11 @@ test('a Vitest that writes no report counts zero, and its part fails', async t =
 // primeiro fuso, e o dos casos gravados em cada um dos outros dois, com o que o primeiro compilou; e,
 // desde a issue #20, o de todos os testes do HexStore, sem fuso, e, desde a issue #62 e a #95, o de
 // todos os do HexDesign e o de todos os do HexBody, também sem fuso, e, desde a issue #199, o de todos
-// os do HexSync, do mesmo jeito. O DEVELOPER_DIR do ambiente
+// os do HexSync, do mesmo jeito, e, desde a issue #242, o de todos os do WatchCore, por último, com
+// --parallel, para o XUnit do XCTest sair. O DEVELOPER_DIR do ambiente
 // ganha do resto no developerDir, então o args e o env saem iguais em qualquer máquina: com /x, o
 // swiftTestFlags não dá nenhum argumento.
-test('the packages part runs every HexEngine test in the first zone, the recorded cases in each other zone, and every HexStore, HexDesign, HexBody and HexSync test', t => {
+test('the packages part runs every HexEngine test in the first zone, the recorded cases in each other zone, and every HexStore, HexDesign, HexBody, HexSync and WatchCore test', t => {
   const before = process.env.DEVELOPER_DIR
   t.after(() => { if (before === undefined) delete process.env.DEVELOPER_DIR; else process.env.DEVELOPER_DIR = before })
   process.env.DEVELOPER_DIR = '/x'
@@ -273,9 +275,11 @@ test('the packages part runs every HexEngine test in the first zone, the recorde
   const hexdesign = ['swift', 'test', '--package-path', 'apple/Packages/HexDesign']
   const hexbody = ['swift', 'test', '--package-path', 'apple/Packages/HexBody']
   const hexsync = ['swift', 'test', '--package-path', 'apple/Packages/HexSync']
-  assert.deepEqual(PARTS.packages.map(c => [c.cmd, ...c.args()]), [hexengine, recorded, recorded, hexstore, hexdesign, hexbody, hexsync])
+  const watchcore = ['swift', 'test', '--package-path', 'apple/Packages/WatchCore', '--parallel']
+  assert.deepEqual(PARTS.packages.map(c => [c.cmd, ...c.args()]), [hexengine, recorded, recorded, hexstore, hexdesign, hexbody, hexsync, watchcore])
   assert.deepEqual(PARTS.packages.map(c => c.env()), [
     ...['America/Sao_Paulo', 'Europe/Zurich', 'Pacific/Auckland'].map(zone => ({ DEVELOPER_DIR: '/x', TZ: zone, HEXGYM_CASES: zone })),
+    { DEVELOPER_DIR: '/x' },
     { DEVELOPER_DIR: '/x' },
     { DEVELOPER_DIR: '/x' },
     { DEVELOPER_DIR: '/x' },
@@ -362,22 +366,23 @@ test('a swift test that writes no XUnit counts zero, and its part fails', async 
 })
 
 // A parte packages de ponta a ponta, numa cópia do check.mjs: um xcode.mjs de mentira, que dá um
-// DEVELOPER_DIR e dois argumentos marcados para ele, e o swift de mentira no começo do PATH. As sete
+// DEVELOPER_DIR e dois argumentos marcados para ele, e o swift de mentira no começo do PATH. As oito
 // rodadas levam os mesmos argumentos, inclusive as duas com --skip-build; cada uma do HexEngine leva o
-// seu fuso, e a do HexStore, a do HexDesign, a do HexBody e a do HexSync, nenhum. Para isso se ver, o
+// seu fuso, e a do HexStore, a do HexDesign, a do HexBody, a do HexSync e a do WatchCore, nenhum; a do
+// WatchCore leva também o --parallel. Para isso se ver, o
 // ambiente da cópia vai sem TZ e sem HEXGYM_CASES.
 const MARKED = [
   "export function developerDir() { return '/caminho/de/mentira' }",
   "export function swiftTestFlags(dir) { return dir === '/caminho/de/mentira' ? ['-Xswiftc', '-marca'] : [] }",
 ].join('\n') + '\n'
-test('every swift test of the packages part gets the same swiftTestFlags, each HexEngine run its own zone, and the HexStore, HexDesign, HexBody and HexSync runs none', t => {
+test('every swift test of the packages part gets the same swiftTestFlags, each HexEngine run its own zone, and the HexStore, HexDesign, HexBody, HexSync and WatchCore runs none', t => {
   const swift = fakeSwift(t, { report: true })
   const { TZ: _tz, HEXGYM_CASES: _cases, ...env } = { ...WITHOUT_CONTEXT, PATH: `${swift.cwd}${path.delimiter}${process.env.PATH}` }
   const r = runPart(copiedCheck(t, { 'xcode.mjs': MARKED }), 'packages', env)
   assert.equal(r.status, 0, r.stderr)
-  assert.match(r.stdout, /\ntestes contados: packages 21\nok\n$/)
+  assert.match(r.stdout, /\ntestes contados: packages 24\nok\n$/)
   const calls = swift.seen()
-  assert.deepEqual(calls.map(c => c.argv.slice(0, 2)), Array(7).fill(['test', '--xunit-output']))
+  assert.deepEqual(calls.map(c => c.argv.slice(0, 2)), Array(8).fill(['test', '--xunit-output']))
   const flags = ['-Xswiftc', '-marca', '--package-path', 'apple/Packages/HexEngine']
   assert.deepEqual(calls.map(({ argv, tz, cases, dev }) => ({ rest: argv.slice(3), tz, cases, dev })), [
     { rest: flags, tz: 'America/Sao_Paulo', cases: 'America/Sao_Paulo', dev: '/caminho/de/mentira' },
@@ -387,6 +392,7 @@ test('every swift test of the packages part gets the same swiftTestFlags, each H
     { rest: ['-Xswiftc', '-marca', '--package-path', 'apple/Packages/HexDesign'], tz: null, cases: null, dev: '/caminho/de/mentira' },
     { rest: ['-Xswiftc', '-marca', '--package-path', 'apple/Packages/HexBody'], tz: null, cases: null, dev: '/caminho/de/mentira' },
     { rest: ['-Xswiftc', '-marca', '--package-path', 'apple/Packages/HexSync'], tz: null, cases: null, dev: '/caminho/de/mentira' },
+    { rest: ['-Xswiftc', '-marca', '--package-path', 'apple/Packages/WatchCore', '--parallel'], tz: null, cases: null, dev: '/caminho/de/mentira' },
   ])
 })
 
@@ -408,13 +414,14 @@ test('without swift, only the packages part fails', t => {
   assert.match(r.stdout, /\ntestes contados: scripts 1, packages 0\nfalhou: HexEngine, com os casos gravados em America\/Sao_Paulo\n$/)
 })
 
-// A rodada do HexDesign da issue #62, a do HexBody da issue #95 e a do HexSync da issue #199, sem rodar
-// nada, no formato do teste da #19 e da #20: a do HexDesign vem logo depois da do HexStore, a do HexBody
-// logo depois da do HexDesign, a do HexSync logo depois da do HexBody, e cada uma é a mesma rodada do
+// A rodada do HexDesign da issue #62, a do HexBody da issue #95, a do HexSync da issue #199 e a do
+// WatchCore da issue #242, sem rodar nada, no formato do teste da #19 e da #20: a do HexDesign vem logo
+// depois da do HexStore, a do HexBody logo depois da do HexDesign, a do HexSync logo depois da do
+// HexBody, a do WatchCore logo depois da do HexSync, por último, e cada uma é a mesma rodada do
 // HexStore com o pacote trocado, o mesmo comando, os mesmos argumentos com apple/Packages/<pacote> no
-// lugar de apple/Packages/HexStore e o mesmo env. Com o DEVELOPER_DIR /x, o args e o env saem iguais em
-// qualquer máquina.
-test('the packages part runs HexDesign after HexStore, HexBody after HexDesign and HexSync after HexBody, with the same flags and env', t => {
+// lugar de apple/Packages/HexStore (e, no WatchCore, o --parallel no fim) e o mesmo env. Com o
+// DEVELOPER_DIR /x, o args e o env saem iguais em qualquer máquina.
+test('the packages part runs HexDesign after HexStore, HexBody after HexDesign, HexSync after HexBody and WatchCore last, after HexSync, with the same flags and env', t => {
   const before = process.env.DEVELOPER_DIR
   t.after(() => { if (before === undefined) delete process.env.DEVELOPER_DIR; else process.env.DEVELOPER_DIR = before })
   process.env.DEVELOPER_DIR = '/x'
@@ -422,15 +429,18 @@ test('the packages part runs HexDesign after HexStore, HexBody after HexDesign a
   const store = names.indexOf('HexStore')
   assert.ok(store >= 0, `a parte packages não tem a rodada do HexStore: ${names.join(', ')}`)
   const hexstore = PARTS.packages[store]
-  for (const [i, name, after] of [[1, 'HexDesign', 'HexStore'], [2, 'HexBody', 'HexDesign'], [3, 'HexSync', 'HexBody']]) {
+  for (const [i, name, after] of [[1, 'HexDesign', 'HexStore'], [2, 'HexBody', 'HexDesign'], [3, 'HexSync', 'HexBody'], [4, 'WatchCore', 'HexSync']]) {
     assert.equal(names[store + i], name, `depois do ${after} vem ${names[store + i] ?? 'nada'}`)
     const check = PARTS.packages[store + i], folder = `apple/Packages/${name}`
     assert.equal(check.cmd, hexstore.cmd)
     assert.equal(check.cwd, hexstore.cwd)
-    assert.deepEqual(check.args(), hexstore.args().map(a => (a === 'apple/Packages/HexStore' ? folder : a)))
+    // O WatchCore leva --parallel no fim, para o swift test gravar o XUnit do XCTest.
+    const extra = name === 'WatchCore' ? ['--parallel'] : []
+    assert.deepEqual(check.args(), [...hexstore.args().map(a => (a === 'apple/Packages/HexStore' ? folder : a)), ...extra])
     assert.ok(check.args().includes(folder))
     assert.deepEqual(check.env(), hexstore.env())
   }
+  assert.equal(names.at(-1), 'WatchCore', 'o WatchCore é a última rodada da parte packages')
 })
 
 // A parte app da issue #22, sem rodar nada: os dois builds da Task 9, sem assinatura, e a rodada de
