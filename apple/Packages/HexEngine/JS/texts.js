@@ -65,10 +65,16 @@ export function targetText(cfg, unit, speedUnit) {
   return plain([setsOnly(c), load, isPerSide(c) ? t('per side') : ''].filter(Boolean).join(' · '))
 }
 
-/** As séries e as repetições de um slot, como o setsRepsOf ("3 × 8-12"); sem repetições, as séries. */
+/**
+ * As séries e as repetições de um slot, como o setsRepsOf ("3 × 8-12"); sem repetições, as séries. Um
+ * slot sem as séries diz "1 série", o padrão do openGym (setsRepsOf e o salvar da sheet), que é também
+ * o número que o editor de rotina mostra no campo das séries; assim o resumo do editor nunca fica vazio
+ * (rodada 2 do PR #162). Só o alvo do treino perde o "1 série", porque lá as linhas estão embaixo.
+ */
 export function setsRepsText(cfg) {
   const c = readableTarget(cfg)
-  return plain(noReps(c) ? setsOnly(c) : setsRepsOf(c))
+  if (!noReps(c)) return plain(setsRepsOf(c))
+  return plain(setsOnly(c.sets > 0 ? c : { ...c, sets: 1 }))
 }
 
 /** A linha de uma série, como o setLabel ("E 10×8 · D -"). Lança o que o setLabel lança. */

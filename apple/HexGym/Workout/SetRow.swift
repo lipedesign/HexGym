@@ -11,6 +11,11 @@
 //
 // Escolha recomendada, com a delegação do Lipe de 03/11/2026: a marca é o círculo do SF Symbols, cheio
 // com o visto na série feita, em branco no vidro (#71).
+//
+// Nos tamanhos de acessibilidade, a pílula do lado vai para baixo da linha, como o cabeçalho do treino
+// troca a linha por uma coluna (WorkoutHeader): ao lado, "Esquerda" em AX5 tomava quase o cartão, o "0:30"
+// quebrava em pedaços e a linha alargava a tela inteira (achado 1 do QA do PR #162). Escolha recomendada,
+// com a delegação do Lipe de 03/11/2026.
 import HexDesign
 import SwiftUI
 
@@ -22,19 +27,14 @@ struct SetRow: View {
   @Environment(\.hexPalette) private var palette
   // A coluna do número cresce com o texto, para "12" e a chama do aquecimento não encostarem na linha.
   @ScaledMetric(relativeTo: .subheadline) private var numberWidth: CGFloat = 28
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
     HStack(spacing: HexSpacing.xs) {
       Button(action: select) {
         HStack(alignment: .firstTextBaseline, spacing: HexSpacing.s) {
           number
-          Text(verbatim: row.line)
-            .font(.body.weight(row.current ? .semibold : .regular))
-            .monospacedDigit()
-            .foregroundStyle(Color.white)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-          if let side = row.side { SideTag(side: side) }
+          lineAndSide
         }
         .padding(.vertical, HexSpacing.xxs)
         .frame(maxWidth: .infinity, minHeight: HexTarget.minimum, alignment: .leading)
@@ -50,6 +50,24 @@ struct SetRow: View {
     }
     .padding(.leading, HexSpacing.xs)
     .background { highlight }
+  }
+
+  // A linha do motor e, numa série com tempo por lado, a pílula do lado: ao lado da linha, com a largura
+  // da maior palavra dos lados; nos tamanhos de acessibilidade, embaixo dela, só com a largura do lado.
+  private var lineAndSide: some View {
+    let stacked = typeSize.isAccessibilitySize
+    let layout = stacked
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: HexSpacing.xxs))
+      : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: HexSpacing.s))
+    return layout {
+      Text(verbatim: row.line)
+        .font(.body.weight(row.current ? .semibold : .regular))
+        .monospacedDigit()
+        .foregroundStyle(Color.white)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      if let side = row.side { SideTag(side: side, names: stacked ? [] : row.sideNames) }
+    }
   }
 
   // O número da série, com a chama no aquecimento.
@@ -81,18 +99,29 @@ struct SetRow: View {
 // O lado de uma série com tempo por lado, "Esquerda" ou "Direita", numa pílula depois da linha, como a
 // sidepill do openGym (views/Workout.jsx:650, issue #161). No vidro, em branco (#71), com o fundo claro
 // da pílula. O VoiceOver já ouve o lado na fala da linha ("Série 1 (Esquerda)").
-private struct SideTag: View {
+//
+// As palavras dos dois lados (names) ficam por baixo, escondidas, e a pílula tem a largura da maior: as
+// duas linhas do par ficam com a mesma pílula, como a sidepill do openGym (#322). A prioridade de layout
+// dá à pílula a largura dela antes da linha, que quebra se precisar; e, sem o fixedSize de antes, a
+// pílula nunca passa da largura que tem: num espaço curto, a palavra encolhe até a metade, e não parte.
+struct SideTag: View {
   let side: String
+  var names: [String] = []
 
   var body: some View {
-    Text(verbatim: side)
-      .font(.caption.weight(.semibold))
-      .foregroundStyle(Color.white)
-      .padding(.horizontal, HexSpacing.xs)
-      .padding(.vertical, 2)
-      .background(Capsule().fill(Color.white.opacity(0.16)))
-      .fixedSize()
-      .accessibilityHidden(true)
+    ZStack {
+      ForEach(names, id: \.self) { Text(verbatim: $0).hidden() }
+      Text(verbatim: side)
+    }
+    .font(.caption.weight(.semibold))
+    .lineLimit(1)
+    .minimumScaleFactor(0.5)
+    .foregroundStyle(Color.white)
+    .padding(.horizontal, HexSpacing.xs)
+    .padding(.vertical, 2)
+    .background(Capsule().fill(Color.white.opacity(0.16)))
+    .layoutPriority(1)
+    .accessibilityHidden(true)
   }
 }
 

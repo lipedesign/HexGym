@@ -269,8 +269,10 @@ import Testing
     #expect(rows[7].spoken == "Série 1, 20 min a 9 km/h · 2% de inclinação")
     #expect(rows[8].spoken == "Série 1, 45 segundos")
     // O alvo sem repetições, que o exLine do openGym escrevia "1 × undefined · 0/lado", vem do motor sem as
-    // repetições (issue #161).
-    #expect(built.cards[2].target == "1 série · por lado"); #expect(built.cards[0].target == "8 · 6 · 4")
+    // repetições (issue #161); e, sem as séries no alvo, sem o "1 série" sobre um cartão de duas linhas
+    // (achado 2 do QA do PR #162).
+    #expect(built.cards[2].target == "por lado"); #expect(built.cards[2].rows.count == 2)
+    #expect(built.cards[0].target == "8 · 6 · 4")
     #expect(built.cards.allSatisfy { $0.target.map { !$0.contains("undefined") && !$0.contains("NaN") } ?? false })
     // O painel abre na série que o motor diz, a de 70 kg com RIR 2, com as entradas.
     #expect(built.panel?.title == "Agachamento completo com barra\u{00A0}· Série 2 de 3")
@@ -308,6 +310,10 @@ import Testing
     #expect(rows.map(\.number) == ["1", "1", "2", "2"])
     #expect(rows.map(\.side) == ["Esquerda", "Direita", "Esquerda", "Direita"])
     #expect(model(plank, english).cards[0].rows.map(\.side) == ["Left", "Right", "Left", "Right"])
+    // As duas palavras dos lados em cada linha do par, para a pílula ter a largura da maior (achado 3 do
+    // QA do PR #162).
+    #expect(rows.allSatisfy { $0.sideNames == ["Esquerda", "Direita"] })
+    #expect(model(plank, english).cards[0].rows[0].sideNames == ["Left", "Right"])
     #expect(rows[0].spoken == "Série 1 (Esquerda), 30 segundos, feita")
     #expect(rows[1].spoken == "Série 1 (Direita), 30 segundos")
     #expect(rows[1].markLabel == "Série 1 (Direita) concluída")
@@ -319,6 +325,7 @@ import Testing
     // As outras séries não têm lado, e contam uma por linha.
     let plain = try Self.workout(entries: [Self.entry(0, sets: [Self.set(0, done: true), Self.set(1)])])
     #expect(model(plain).cards[0].rows.map(\.side) == [nil, nil]); #expect(model(plain).cards[0].rows.map(\.number) == ["1", "2"])
+    #expect(model(plain).cards[0].rows.map(\.sideNames) == [[], []])
 
     // Com o motor de verdade: o lados-e-faixa tem o lado esquerdo da primeira prancha feito, e o supino na
     // faixa 8-12 da progressão dupla, com o hífen comum.

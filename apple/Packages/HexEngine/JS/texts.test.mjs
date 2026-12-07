@@ -127,6 +127,10 @@ test('a target without reps loses the reps instead of saying undefined', () => {
   assert.equal(targetText({ mode: 'reps', sets: 3, weight: 20 }, 'kg'), '3 séries · 20 kg')
   assert.equal(targetText({ mode: 'reps', sets: 3, setsMax: 4, weight: 20, bodyweight: true }, 'kg'), '3-4 séries · +20 kg')
   assert.equal(setsRepsText({ mode: 'reps', sets: 2 }), '2 séries')
+  // O resumo do editor de rotina nunca fica vazio: um slot sem séries nem repetições diz "1 série", o
+  // padrão do openGym, que é o número que o campo das séries do editor mostra.
+  assert.equal(setsRepsText({ mode: 'reps' }), '1 série')
+  assert.equal(setsRepsText({ mode: 'reps', sets: 'x', reps: null }), '1 série')
   // Um número que não é número sai do alvo: com as repetições, as séries ficam com o padrão do openGym
   // (1), e a carga some; sem as repetições também, não sobra nada.
   assert.equal(targetText({ mode: 'reps', sets: 'três', reps: 8, weight: NaN }, 'kg'), '1 × 8')
