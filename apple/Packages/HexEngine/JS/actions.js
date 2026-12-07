@@ -26,7 +26,8 @@ import { exerciseNameFor, t } from '../../../../frontend/src/lib/i18n-core.js'
 import { DEFAULT_GLYPH, ROUTINE_GLYPHS, glyphStr } from '../../../../api/coach/core/glyphs.js'
 import { sameWorkout } from '../../../../frontend/src/lib/workout-date.js'
 import { keyText } from './workouts.js'
-import { setsRepsText } from './texts.js'
+import { setsRepsText, slotText } from './texts.js'
+import { speedUnitOf } from '../../../../frontend/src/lib/speed.js'
 
 // Os limites do slot.update. O openGym não tem teto (o salvar da sheet só faz Math.max(1, ...)):
 // estes são escolha recomendada, com a delegação do Lipe de 03/11/2026. Só um valor novo é
@@ -378,7 +379,7 @@ const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 // sessão do openGym (lib/session-start.js); no de tempo o inc é de segundos, e vale o padrão.
 const incrementOf = (slot, unit) => (modeOf(slot) === 'reps' ? weightIncrement(slot, unit) : defaultIncrement(slot.id, unit))
 
-function slotSummary(slot, unit) {
+function slotSummary(slot, unit, speedUnit) {
   const known = typeof slot?.id === 'string' && Object.hasOwn(EXIDX, slot.id)
   return {
     id: String(slot?.id ?? ''),
@@ -388,6 +389,9 @@ function slotSummary(slot, unit) {
     known,
     // O setsRepsOf do openGym, com a faixa "8-12" no hífen comum e sem "undefined" (issue #161).
     setsReps: setsRepsText(slot),
+    // O resumo da linha do editor: o alvo inteiro, como o exLine que o editor do openGym mostra e o alvo
+    // da tela do treino, com a carga e o "por lado" (issue #163).
+    target: slotText(slot, unit, speedUnit),
     increment: incrementOf(slot, unit),
     // O passo das repetições: de 2 em 2 num exercício por lado, como o Stepper da sheet do openGym.
     repStep: repStep(slot),
@@ -405,11 +409,12 @@ const daysOf = (S, id) => weekOrder(weekStartOf(S)).filter(d => [].concat(S.week
 // a carga de cada grupo muscular (loadOfRoutine) e os dias da semana.
 export function routines(S) {
   const unit = S.unit === 'lb' ? 'lb' : 'kg'
+  const speedUnit = speedUnitOf(S)
   return list(S.routines).filter(isMap).map(r => ({
     id: String(r.id),
     name: typeof r.name === 'string' ? r.name : '',
     glyph: glyphStr(r.emoji),
-    slots: list(r.ex).filter(isMap).map(slot => slotSummary(slot, unit)),
+    slots: list(r.ex).filter(isMap).map(slot => slotSummary(slot, unit, speedUnit)),
     muscles: loadOfRoutine({ ...r, ex: list(r.ex).filter(isMap) }),
     days: daysOf(S, r.id),
   }))

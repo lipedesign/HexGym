@@ -11,7 +11,7 @@
 // O swiftTestFlags dá os argumentos que o swift test precisa com aquele swift: com as Command Line
 // Tools, o caminho do plugin do TestingMacros, e com um Xcode completo, nenhum. O pickSimulator
 // escolhe, entre os simuladores que já existem, o iPhone em que a parte app do check.mjs roda os
-// testes.
+// testes, ou confere o que a sessão pediu no HEXGYM_SIMULATOR.
 //
 //   node scripts/hexgym/xcode.mjs                    # o Xcode completo: xcodebuild, xcrun e codesign
 //   node scripts/hexgym/xcode.mjs --swift            # o do swift test dos pacotes
@@ -72,20 +72,49 @@ export function swiftTestFlags(dir, { exists = fs.existsSync } = {}) {
 // --json: no iOS mais novo que for 26 ou acima, o primeiro aparelho disponível com o nome começando
 // por family. Só escolhe entre os que existem: não cria, não liga e não apaga nenhum. Sem nenhum, um
 // erro diz o que falta.
-export function pickSimulator(simctlJSON, family = 'iPhone') {
+// Com um requested (o udid que o check.mjs lê do HEXGYM_SIMULATOR, issue #168), cada sessão roda no
+// próprio simulador: ele volta se está disponível, é do tipo family pelo deviceTypeIdentifier (o nome
+// pode ser qualquer um, como HexGym-141) e está num iOS 26 ou mais novo. Se não serve, um erro diz o
+// udid, o motivo e como listar os simuladores, sem cair em outro aparelho. Vazio vale como nenhum.
+// Não lê o ambiente: quem chama passa o requested.
+export function pickSimulator(simctlJSON, family = 'iPhone', requested) {
   const { devices = {} } = JSON.parse(simctlJSON)
+  const udid = String(requested ?? '').trim()
+  if (udid) return requestedSimulator(devices, family, udid)
   let best = null
   for (const [runtime, list] of Object.entries(devices)) {
-    // com.apple.CoreSimulator.SimRuntime.iOS-27-0: o sistema e a versão, com o terceiro número opcional.
-    const m = /\.iOS-(\d+)-(\d+)(?:-(\d+))?$/.exec(runtime)
-    if (!m) continue
-    const version = m.slice(1).map(n => Number(n ?? 0))
+    const version = iosVersion(runtime)
+    if (!version) continue
     if (version[0] < 26 || (best && compareVersions(version, best.version) <= 0)) continue
     const device = list.find(d => d.isAvailable === true && typeof d.name === 'string' && d.name.startsWith(family))
     if (device) best = { version, udid: device.udid }
   }
   if (!best) throw new Error(`nenhum simulador de ${family} com iOS 26 ou mais novo`)
   return best.udid
+}
+
+// O simulador pedido, procurado em todos os runtimes: o udid dele, ou um erro com o motivo.
+function requestedSimulator(devices, family, udid) {
+  const refuse = why => new Error(`o simulador ${udid} do HEXGYM_SIMULATOR ${why}; veja os simuladores com xcrun simctl list devices available`)
+  for (const [runtime, list] of Object.entries(devices)) {
+    const device = (Array.isArray(list) ? list : []).find(d => d.udid === udid)
+    if (!device) continue
+    if (device.isAvailable !== true) throw refuse('não está disponível')
+    // com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro: o tipo, que não muda com o nome.
+    if (!String(device.deviceTypeIdentifier ?? '').startsWith(`com.apple.CoreSimulator.SimDeviceType.${family}-`)) throw refuse(`não é ${family}`)
+    const version = iosVersion(runtime)
+    if (!version) throw refuse('não está num iOS')
+    if (version[0] < 26) throw refuse(`está no iOS ${version.slice(0, version[2] ? 3 : 2).join('.')}, abaixo do 26`)
+    return device.udid
+  }
+  throw refuse('não existe ou não está disponível')
+}
+
+// com.apple.CoreSimulator.SimRuntime.iOS-27-0: a versão do iOS, [maior, menor, correção], com o
+// terceiro número opcional (0 quando falta); null num runtime que não é iOS.
+function iosVersion(runtime) {
+  const m = /\.iOS-(\d+)-(\d+)(?:-(\d+))?$/.exec(runtime)
+  return m ? m.slice(1).map(n => Number(n ?? 0)) : null
 }
 
 // Compara duas versões [maior, menor, correção]: negativo, zero ou positivo.

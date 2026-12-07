@@ -314,6 +314,7 @@ private struct RoutineListRow: View {
 //                                    -HexGymLibraryQuery e os ids do -HexGymRoutinePick já marcados
 //   -HexGymRoutinePick 0025,0043     os exercícios marcados na escolha, na ordem
 //   -HexGymRoutineScroll bottom      o editor rolado até o fim, para os prints em AX5
+//   -HexGymRoutineScroll slot:2      o editor rolado até o exercício dessa posição, no alto da tela
 //   -HexGymRoutineScroll inputs      o SlotEditor rolado até as entradas, para os prints em AX5
 //   -HexGymRoutinesScript delete     apaga a primeira rotina ao abrir, para o print da faixa do desfazer
 //                                    (grava no documento do simulador)

@@ -57,9 +57,12 @@ const appBuild = (scheme, platform) =>
 // simuladores que existem, com a assinatura local que o Xcode faz para simulador. O
 // -parallel-testing-enabled NO faz os testes rodarem no próprio simulador, e não num clone que o
 // xcodebuild cria desligando o original (QA do PR #81).
+// Com HEXGYM_SIMULATOR=<udid>, a rodada vai para esse simulador, e cada sessão ou QA usa o seu, sem
+// cair no mesmo aparelho que as outras (issue #168). Um udid que não serve faz o check parar com um erro.
 const appTests = () => {
   const simctl = execFileSync('xcrun', ['simctl', 'list', 'devices', 'available', '--json'], { encoding: 'utf8', env: { ...process.env, ...xcodeIn() } })
-  return [...PROJECT, '-scheme', 'HexGym', '-destination', `id=${pickSimulator(simctl)}`, ...DERIVED, '-parallel-testing-enabled', 'NO', 'test']
+  const udid = pickSimulator(simctl, 'iPhone', process.env.HEXGYM_SIMULATOR)
+  return [...PROJECT, '-scheme', 'HexGym', '-destination', `id=${udid}`, ...DERIVED, '-parallel-testing-enabled', 'NO', 'test']
 }
 
 // Sempre nesta ordem, e cada Task põe a sua parte no lugar dela:

@@ -66,6 +66,17 @@ export function targetText(cfg, unit, speedUnit) {
 }
 
 /**
+ * O resumo de um slot no editor de rotina (issue #163): o mesmo alvo do treino, o exLine do openGym que
+ * o editor dele mostra inteiro ("2 × 0:30 · por lado", "3 × 16-20 · 10 kg · 8-10/lado"). Só muda o
+ * alvo sem repetições e sem séries, que diz "1 série" como o setsRepsText, para o resumo nunca ficar
+ * vazio nem começar pela carga ("1 série · 20 kg · por lado").
+ */
+export function slotText(cfg, unit, speedUnit) {
+  const c = readableTarget(cfg)
+  return targetText(noReps(c) && !(c.sets > 0) ? { ...c, sets: 1 } : c, unit, speedUnit)
+}
+
+/**
  * As séries e as repetições de um slot, como o setsRepsOf ("3 × 8-12"); sem repetições, as séries. Um
  * slot sem as séries diz "1 série", o padrão do openGym (setsRepsOf e o salvar da sheet), que é também
  * o número que o editor de rotina mostra no campo das séries; assim o resumo do editor nunca fica vazio
