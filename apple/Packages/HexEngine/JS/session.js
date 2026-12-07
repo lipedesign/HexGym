@@ -54,8 +54,9 @@ function runningOf(S) {
 }
 
 // O carimbo do update() do store/useStore.js, como o apply do actions.js: os mapas deleted e edited
-// copiados quando o documento novo ainda os divide com o de antes, e o S._ts do stampChange.
-function stamped(prev, S, now) {
+// copiados quando o documento novo ainda os divide com o de antes, e o S._ts do stampChange. O
+// runtime.js carimba com ele também o sid das séries que o resumo do Watch pede (watchSetIds).
+export function stamped(prev, S, now) {
   for (const k of ['deleted', 'edited']) if (isMap(S[k]) && S[k] === prev[k]) S[k] = clone(S[k])
   S._ts = stampChange(prev, S, now)
   return S

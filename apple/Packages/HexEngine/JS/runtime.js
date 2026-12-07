@@ -11,6 +11,7 @@ import * as library from './library.js'
 import * as measure from './measure.js'
 import * as plans from './plans.js'
 import * as session from './session.js'
+import * as watch from './watch.js'
 import * as weight from './weight.js'
 import * as workouts from './workouts.js'
 import { decodeValue, encodeValue } from './values.js'
@@ -181,6 +182,25 @@ export function liveEvents(eventsJson, now) {
   const { doc, applied, effects } = session.liveEvents(opened(), JSON.parse(eventsJson), now)
   current = doc
   return JSON.stringify({ applied, effects })
+}
+
+// O resumo para o Apple Watch (watch.js, Task 2 do plano da fase 4), no instante now em ms, com o texto
+// JSON do WatchExtras do Swift (as preferências do Watch e o estado da conversa, que ficam fora do
+// documento). Devolve o texto JSON já cortado em 48 KB pelo fitSnapshot, com cada caractere fora do
+// ASCII escrito como \uXXXX (o asciiJson), para ir ao Watch como está. Não muda o documento.
+export function watchSnapshot(extrasJson, now) {
+  return watch.asciiJson(JSON.stringify(watch.fitSnapshot(watch.watchSnapshot(opened(), JSON.parse(extrasJson), now))))
+}
+
+// Dá um sid a cada série do treino em andamento que não tem, antes de o Watch ouvir dele, como o
+// runLink do openGym (watch-sync.js:1429-1431), numa mudança carimbada com o now em ms. Devolve o
+// texto JSON de se o documento mudou.
+export function watchSetIds(now) {
+  const prev = opened()
+  const next = watch.watchSetIds(prev)
+  if (next === prev) return JSON.stringify(false)
+  current = session.stamped(prev, next, now)
+  return JSON.stringify(true)
 }
 
 // O histórico (workouts.js), sem mudar nada: uma página da lista, pelo texto JSON da consulta
