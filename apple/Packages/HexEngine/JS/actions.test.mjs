@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import zlib from 'node:zlib'
 import * as R from './runtime.js'
 import { t } from '../../../../frontend/src/lib/i18n-core.js'
-import { pickedExerciseConfig, setsRepsOf } from '../../../../frontend/src/lib/history.js'
+import { NOTE_MAX, pickedExerciseConfig, setsRepsOf } from '../../../../frontend/src/lib/history.js'
 import { replaceSlotExercise } from '../../../../frontend/src/lib/routines.js'
 import { starterPlanDays, starterPlanOptions } from '../../../../frontend/src/lib/starter.js'
 import { convertWeight } from '../../../../frontend/src/lib/units.js'
@@ -188,7 +188,8 @@ test('plan.starter loads a plan on its days, with the names in English', () => {
   assert.equal(result.routines, 3); assert.deepEqual(d.routines.map(r => r.name), ['Push Day', 'Pull Day', 'Leg Day'])
   assert.deepEqual(Object.keys(d.week).sort(), ['0', '1', '3', '5']); assert.deepEqual(d.week[1], [d.routines[0].id])
   assert.deepEqual(JSON.parse(R.starterPlans()), starterPlanOptions().map(o => ({ ...o, weekdays: starterPlanDays(o.id) })))
-  assert.deepEqual(JSON.parse(R.starterPlans()).map(o => o.weekdays), [[1, 3, 5], [1, 2, 4, 5], [1, 3, 5], [1, 3, 5]])
+  // O openGym 1.4.5 trouxe os planos sem academia (peso do corpo, halteres, elásticos e hotel).
+  assert.deepEqual(JSON.parse(R.starterPlans()).map(o => o.weekdays), [[1, 3, 5], [1, 2, 4, 5], [1, 3, 5], [1, 3, 5], [1, 3, 5], [1, 3, 5], [1, 3, 5], [2, 4]])
   rejects({ type: 'plan.starter', planId: 'nao-existe' })
 })
 
@@ -287,7 +288,7 @@ test('restoring a routine that was on Monday and Thursday marks both days as und
 test('slot.update refuses 0 sets and values above the limits, and a document above them still opens', () => {
   open({ routines: [{ ...PUSH, ex: [slot('0025', { sets: 30 })] }] })
   assert.equal(JSON.parse(R.routines())[0].slots[0].sets, 30)
-  for (const fields of [{ sets: 0 }, { sets: 21 }, { sets: 2.5 }, { reps: 101 }, { sec: 3601 }, { weight: 1000.5 }, { weight: -1 }, { note: 'x'.repeat(501) }]) {
+  for (const fields of [{ sets: 0 }, { sets: 21 }, { sets: 2.5 }, { reps: 101 }, { sec: 3601 }, { weight: 1000.5 }, { weight: -1 }, { note: 'x'.repeat(NOTE_MAX + 1) }]) {
     rejects({ type: 'slot.update', routineId: 'r-push', index: 0, fields })
   }
   act({ type: 'slot.update', routineId: 'r-push', index: 0, fields: { sets: 20, reps: 100, weight: 1000 } })
