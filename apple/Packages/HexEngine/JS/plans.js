@@ -46,15 +46,15 @@ import {
 } from '../../../../frontend/src/lib/programmes.js'
 import { starterProgrammeOptions, buildStarterProgramme } from '../../../../frontend/src/lib/starter.js'
 import {
-  scheduleModeOf, sequenceOf, isSimpleSequence, rotationIds, REST, saveRotation, startPass, stopPass,
+  scheduleModeOf, sequenceOf, isSimpleSequence, rotationIds, queueRecovery, REST, saveRotation, startPass, stopPass,
   chooseRotation, chooseFixedWeek, startNewPass,
 } from '../../../../frontend/src/lib/rotation.js'
 import { queueOf, queueView } from '../../../../frontend/src/lib/queue.js'
 import { effortOf, isBw, modeOf } from '../../../../frontend/src/lib/history.js'
 import { fmtNum, isoOf, weekOrder, weekStartOf } from '../../../../frontend/src/lib/format.js'
-import { EXIDX } from '../../../../frontend/src/lib/exercises.js'
 import { weightIncrement } from '../../../../frontend/src/lib/progression.js'
-import { exerciseNameFor, t, tn } from '../../../../frontend/src/lib/i18n-core.js'
+import { t, tn } from '../../../../frontend/src/lib/i18n-core.js'
+import { knownEx, nameOf } from './session.js'
 
 const isMap = v => v !== null && typeof v === 'object' && !Array.isArray(v)
 const list = v => (Array.isArray(v) ? v : [])
@@ -78,6 +78,13 @@ const integer = (a, key) => {
 
 // O dia local do instante now (AAAA-MM-DD), o today que as funções do openGym recebem.
 const todayOf = now => isoOf(new Date(now))
+
+// Uma passada de fora, como o external do Plan.jsx:232-235: uma passada andando que não é a do rodízio do
+// app (sem rotationId, ou com o de outro rodízio). O app não a escreve.
+function externalPass(S) {
+  const q = queueOf(S)
+  return !!q && !(isMap(S.rotation) && q.rotationId === S.rotation.id)
+}
 
 // O programa do documento com o id pedido, já normalizado (programmeById), ou o erro.
 function programmeIn(S, a) {
@@ -213,7 +220,11 @@ export const PLAN_ACTIONS = {
     run(s, a, prev, now) {
       const p = programmeIn(prev, a)
       need(programmeRoutineIds(prev, p).length > 0, a.type, `o programa ${p.id} não tem calendário`)
-      startProgramme(s, p.id, todayOf(now), now)
+      // O startProgramme encerra o que está andando com o relógio dele (endProgramme sem o now, que o
+      // startPass do plano de antes lê); aqui ele acaba antes, com o now da ação.
+      const today = todayOf(now)
+      if (prev.programme != null) endProgramme(s, today, now)
+      startProgramme(s, p.id, today, now)
     },
   },
   'programme.pause': {
@@ -262,19 +273,22 @@ export const PLAN_ACTIONS = {
       }
     },
   },
+  // Os três botões do rodízio só valem onde o Plan.jsx:404-413 os mostra: nenhum mexe numa passada de
+  // fora (a de um coach ou de um planner, sem o rotationId do S.rotation), e o "Começar o rodízio" fica
+  // escondido também com uma passada que não dá para ler (queueRecovery). Ali, nada muda.
   'rotation.start': {
     run(s, a, prev, now) {
-      if (!queueOf(prev) && isMap(prev.rotation)) startPass(s, todayOf(now), now)
+      if (!queueOf(prev) && !queueRecovery(prev) && isMap(prev.rotation)) startPass(s, todayOf(now), now)
     },
   },
   'rotation.stop': {
     run(s, a, prev, now) {
-      if (prev.queue != null) stopPass(s, todayOf(now))
+      if (prev.queue != null && !externalPass(prev)) stopPass(s, todayOf(now))
     },
   },
   'rotation.restart': {
     run(s, a, prev, now) {
-      if (isMap(prev.rotation)) startNewPass(s, todayOf(now), now)
+      if (queueOf(prev) && !externalPass(prev) && isMap(prev.rotation)) startNewPass(s, todayOf(now), now)
     },
   },
 }
@@ -342,7 +356,6 @@ function liftsOf(S, p) {
   return out
 }
 
-const known = id => typeof id === 'string' && Object.hasOwn(EXIDX, id)
 
 /**
  * Um programa, no instante now, ou null para um id que não existe: as semanas, cada uma com a
@@ -367,7 +380,7 @@ export function programme(S, id, now) {
     const cfg = lifts.get(exId) ?? { id: exId }
     return {
       routineId, routineName: routineId == null ? null : (routineNameIn(S, routineId) ?? null), exId,
-      name: known(exId) ? exerciseNameFor(EXIDX[exId]) : t('Unknown exercise'), known: known(exId),
+      name: nameOf(exId), known: knownEx(exId),
       pct, rpe: effortView(own?.rpe ?? null, effort).value,
       aboutWeight: pct == null ? null : pctWeight(S, exId, pct, { step: weightIncrement(cfg, unit) }),
     }
@@ -391,8 +404,11 @@ export function programme(S, id, now) {
  * O rodízio, no instante now: o modo (scheduleModeOf), a sequência como o editor do Plan.jsx:221-227 a
  * mostra (o rodízio inteiro, com os descansos e as repetições, num rodízio com dias de descanso ou
  * rotina repetida, pelo sequenceOf; a passada andando, ou o rodízio guardado, num rodízio simples), se
- * há uma passada andando (queueOf), a próxima sessão dela e quantas já foram feitas de quantas
- * (queueView, o "{0} de {1} feitos nesta volta" do Plan.jsx:402).
+ * há uma passada andando (queueOf), se ela é de fora (external, de um coach ou de um planner, que o app
+ * não escreve), a próxima sessão dela, quantas já foram feitas de quantas (queueView, o "{0} de {1}
+ * feitos nesta volta" do Plan.jsx:402), e se ela ainda espera o dia de começar (waiting e startsOn, o
+ * "Dia de descanso. O rodízio volta em {0}." do Plan.jsx:402). Sem passada, external e waiting são
+ * false e startsOn é null.
  */
 export function rotation(S, now) {
   const today = todayOf(now)
@@ -409,8 +425,11 @@ export function rotation(S, now) {
       ? { kind: 'rest', id: REST, name: t('Rest day') }
       : { kind: 'routine', id, name: routineNameIn(S, id) ?? id })),
     running: !!liveQ,
+    external: !own,
     next: next ? { id: next.id, name: next.name } : null,
     done: view ? view.items.filter(x => x.state === 'done').length : 0,
     total: view ? view.items.length : 0,
+    waiting: view?.waiting === true,
+    startsOn: view ? view.startsOn : null,
   }
 }

@@ -86,7 +86,9 @@ public struct ProgrammeDetail: Codable, Equatable, Identifiable, Sendable {
 
 // O rodízio: o modo (week ou rotation), a sequência como o editor do openGym mostra (rotinas e dias de
 // descanso, na ordem), se há uma passada andando, a próxima sessão dela e quantas já foram feitas de
-// quantas. Sem passada, next é nil e done e total são 0.
+// quantas. Sem passada, next é nil e done e total são 0. external diz que a passada veio de fora (de um
+// coach ou de um planner, sem ser deste rodízio): aí recomeçar, parar e iniciar não mudam nada.
+// waiting diz que a passada ainda não começou, e startsOn é o dia em que ela começa (nil sem passada).
 public struct RotationSummary: Codable, Equatable, Sendable {
   public struct Item: Codable, Hashable, Sendable {
     public let kind: String       // routine ou rest
@@ -99,8 +101,11 @@ public struct RotationSummary: Codable, Equatable, Sendable {
   public let mode: String
   public let sequence: [Item]
   public let running: Bool
+  public let external: Bool
   public let next: Next?
   public let done: Int, total: Int
+  public let waiting: Bool
+  public let startsOn: String?
 }
 
 // Um alvo que a ação programmeWeek grava: o %1RM (de 30 a 110) e o RPE (de 6 a 10), cada um só quando

@@ -274,6 +274,7 @@ test('14. rotation.save keeps two routines and a rest day; rotation.start gives 
   assert.deepEqual([rotation().running, rotation().next], [false, null])
   act({ type: 'rotation.start' })
   assert.deepEqual([rotation().running, rotation().next, rotation().done, rotation().total], [true, { id: 'r-push', name: 'Push' }, 0, 1])
+  assert.deepEqual([rotation().external, rotation().waiting, rotation().startsOn], [false, false, '2026-11-09'])
   act({ type: 'rotation.restart' }, on(1))
   assert.equal(doc().queue.strict, true); assert.equal(doc().queue.startsOn, '2026-11-10')
   rejects({ type: 'rotation.save', sequence: ['r-push', 'nao-existe'] })
@@ -281,6 +282,15 @@ test('14. rotation.save keeps two routines and a rest day; rotation.start gives 
   // A lista vazia para a passada e fica no rodízio, como o setSeq do openGym.
   act({ type: 'rotation.save', sequence: [] })
   assert.deepEqual([rotation().mode, rotation().running, doc().rotation.sequence], ['rotation', false, []])
+  assert.deepEqual([rotation().external, rotation().waiting, rotation().startsOn], [false, false, null])
+  // O Push feito fecha o primeiro pedaço do rodízio; o descanso empurra o Legs para depois de amanhã, e
+  // a passada espera o dia dela (o "Dia de descanso. O rodízio volta em {0}." do Plan.jsx:402).
+  const push = { id: 'w-push', d: '2026-11-09', start: NOW + 3600000, end: NOW + 7200000, routineIds: ['r-push'], routineId: 'r-push', name: 'Push', entries: [] }
+  open({ ...PPL, workouts: [push] })
+  act({ type: 'rotation.save', sequence: ['r-push', 'rest', 'r-legs'] })
+  act({ type: 'rotation.save', sequence: ['r-push', 'rest', 'r-legs'] }, NOW + 3 * 3600000)
+  const later = rotation()
+  assert.deepEqual([later.waiting, later.startsOn, later.next, later.total], [true, '2026-11-11', { id: 'r-legs', name: 'Legs' }, 1])
 })
 
 test('15. a document of openGym 1.4.6 with a programme, a pass midway and keys HexGym does not know reads right and saves back whole', () => {
@@ -338,4 +348,13 @@ test('16. an action that changes nothing gives back the same document and change
   // Sem rodízio guardado, recomeçar não tem o que recomeçar.
   open(PPL)
   same({ type: 'rotation.restart' }); same({ type: 'rotation.start' })
+  // A passada de fora (de um coach ou de um planner, sem o rotationId do rodízio do app): os botões do
+  // rodízio não mexem nela, como no Plan.jsx:404-413, e a leitura diz que ela é de fora.
+  const coach = { ids: ['r-push', 'r-pull'], since: NOW - 1000, startsOn: '2026-11-09', label: 'US W1' }
+  open({ ...PPL, queue: coach, rotation: { id: 'rot-app', sequence: ['r-legs'], label: '' } })
+  assert.deepEqual([rotation().running, rotation().external, rotation().next?.id], [true, true, 'r-push'])
+  same({ type: 'rotation.restart' }); same({ type: 'rotation.stop' }); same({ type: 'rotation.start' })
+  // Uma passada que não dá para ler (o recovery do openGym): o "Começar o rodízio" fica escondido.
+  open({ ...PPL, queue: { ids: ['nao-existe'], since: NOW - 1000, startsOn: '2026-11-09' }, rotation: { id: 'rot-app', sequence: ['r-push'], label: '' } })
+  same({ type: 'rotation.start' })
 })

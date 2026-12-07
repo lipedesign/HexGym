@@ -66,6 +66,8 @@ private func object(_ text: Data) throws -> NSDictionary {
   // A passada começou na quarta, 4 de novembro: o Pull e o Legs feitos, e o Push a seguir.
   #expect(rotation.next == RotationSummary.Next(id: "r-push", name: "Push"))
   #expect(rotation.done == 2); #expect(rotation.total == 3)
+  // A passada é deste rodízio e já começou, no dia 4.
+  #expect(!rotation.external); #expect(!rotation.waiting); #expect(rotation.startsOn == "2026-11-04")
 }
 
 @Test func eachPlanActionEncodesToTheJSONPlansExpects() throws {
