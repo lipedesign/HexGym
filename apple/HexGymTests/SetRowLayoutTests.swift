@@ -66,5 +66,10 @@ import Testing
     #expect(left == right)
     // Sem as palavras por baixo, a "Direita" é mais estreita: a largura igual vem delas.
     #expect(size(SideTag(side: "Direita"), .large).width < right)
+    // E a SetRow passa as palavras à pílula: na largura ideal, a linha "0:30" da esquerda e a da direita
+    // só diferem na pílula, e as duas saem com a mesma largura (achado 1 do QA da rodada 2 do PR #162).
+    let leftRow = size(SetRow(row: Self.row("Esquerda"), select: {}, mark: {}), .large).width
+    let rightRow = size(SetRow(row: Self.row("Direita"), select: {}, mark: {}), .large).width
+    #expect(leftRow == rightRow, "Esquerda \(leftRow) pt, Direita \(rightRow) pt")
   }
 }
