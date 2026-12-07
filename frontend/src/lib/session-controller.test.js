@@ -7,7 +7,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { step } from './session-controller.js'
 import { clone, freshState } from './state-core.js'
 import { buildCombinedEntries } from './session-merge.js'
-import { restSecFor } from './supersetFlow.js'
+import { restKindAfter, restSecFor, transitionRestFor } from './supersetFlow.js'
+import { isPaused, resumeWorkout } from './workout-pause.js'
 import {
   bestWeightFor, bestWeightForEntry as bestWeight, freestyleConfig, pickedExerciseConfig, sessionVolume, setsDone, workSetsDone,
   workoutVolume,
@@ -135,11 +136,11 @@ describe('o controlador do treino: as séries', () => {
     const at = NOW + 60 * SEC
     const out = mark(S, 0, 0, true, at)
     expect(rows(out.state)[0]).toEqual({ w: 60, r: 5, done: true, at })
-    const rest = { endsAt: at + 1000 * S.restSec, total: S.restSec, forIdx: 0, forSet: 0, kind: 'rest' }
+    const rest = { endsAt: at + 1000 * S.restSec, total: S.restSec, forIdx: 0, forSet: 0, kind: 'rest', rk: 'work' }
     expect(out.state.active.rest).toEqual(rest)
     expect(out.effects).toEqual([
       { type: 'haptic', kind: 'setLogged' },
-      { type: 'rest.started', endsAt: rest.endsAt, total: rest.total, kind: 'rest' },
+      { type: 'rest.started', endsAt: rest.endsAt, total: rest.total, kind: 'rest', rk: 'work' },
       { type: 'activity.update' },
     ])
     expect(out.state.active.progress).toEqual([1])
@@ -184,7 +185,7 @@ describe('o controlador do treino: as séries', () => {
     const second = mark(first.state, 1, 0, true, NOW + 30 * SEC)
     const total = restSecFor(second.state.active.entries, [0, 1], S.restSec)
     expect(total).toBe(120)
-    expect(second.state.active.rest).toEqual({ endsAt: NOW + 30 * SEC + total * SEC, total, forIdx: 1, forSet: 0, kind: 'rest' })
+    expect(second.state.active.rest).toEqual({ endsAt: NOW + 30 * SEC + total * SEC, total, forIdx: 1, forSet: 0, kind: 'rest', rk: 'superset' })
     expect(types(second)).toEqual(['haptic', 'rest.started', 'activity.update'])
     // A volta acabou: o cur volta ao primeiro do grupo, como o supersetFlowStep manda.
     expect(second.state.active.cur).toBe(0)
@@ -225,7 +226,7 @@ describe('o controlador do treino: as séries', () => {
       expect(later.state.active.rest).toBe(null)
     }
     const right = mark(left.state, 0, 1, true, NOW + 45 * SEC)
-    expect(right.state.active.rest).toEqual({ endsAt: NOW + 135 * SEC, total: 90, forIdx: 0, forSet: 1, kind: 'rest' })
+    expect(right.state.active.rest).toEqual({ endsAt: NOW + 135 * SEC, total: 90, forIdx: 0, forSet: 1, kind: 'rest', rk: 'work' })
     // Com o sideRestOff, o descanso que estava contando acaba e nenhum começa entre os lados.
     const offSides = withEntries(doc(), [
       { id: SQUAT, target: { mode: 'reps' }, sets: [{ w: 60, r: 5, done: false }, { w: 60, r: 5, done: false }] },
@@ -259,7 +260,7 @@ describe('o controlador do treino: as séries', () => {
     const later = NOW + 200 * SEC
     const off2 = mark(again.state, 0, 0, false, later).state
     const back = mark(off2, 0, 0, true, later)
-    expect(back.state.active.rest).toEqual({ endsAt: later + 90 * SEC, total: 90, forIdx: 0, forSet: 0, kind: 'rest' })
+    expect(back.state.active.rest).toEqual({ endsAt: later + 90 * SEC, total: 90, forIdx: 0, forSet: 0, kind: 'rest', rk: 'work' })
     expect(types(back)).toEqual(['haptic', 'rest.started', 'activity.update'])
     expect(back.state.active.progress).toEqual([1])
   })
@@ -377,11 +378,11 @@ describe('o controlador do treino: o descanso', () => {
     const T = NOW + 10 * SEC   // faltam 80 s
     // Contando: +15 e -15 mudam o endsAt; o -15 não baixa o total.
     const plus = step(S, { type: 'rest.adjust', by: 15 }, T)
-    expect(plus.state.active.rest).toEqual({ endsAt: NOW + 105 * SEC, total: 95, forIdx: 0, forSet: 0, kind: 'rest' })
-    expect(plus.effects).toEqual([{ type: 'rest.started', endsAt: NOW + 105 * SEC, total: 95, kind: 'rest' }, { type: 'activity.update' }])
+    expect(plus.state.active.rest).toEqual({ endsAt: NOW + 105 * SEC, total: 95, forIdx: 0, forSet: 0, kind: 'rest', rk: 'work' })
+    expect(plus.effects).toEqual([{ type: 'rest.started', endsAt: NOW + 105 * SEC, total: 95, kind: 'rest', rk: 'work' }, { type: 'activity.update' }])
     const minus = step(S, { type: 'rest.adjust', by: -15 }, T)
-    expect(minus.state.active.rest).toEqual({ endsAt: NOW + 75 * SEC, total: 90, forIdx: 0, forSet: 0, kind: 'rest' })
-    expect(minus.effects[0]).toEqual({ type: 'rest.started', endsAt: NOW + 75 * SEC, total: 90, kind: 'rest' })
+    expect(minus.state.active.rest).toEqual({ endsAt: NOW + 75 * SEC, total: 90, forIdx: 0, forSet: 0, kind: 'rest', rk: 'work' })
+    expect(minus.effects[0]).toEqual({ type: 'rest.started', endsAt: NOW + 75 * SEC, total: 90, kind: 'rest', rk: 'work' })
     // Faltando 10 s, o -15 acaba o descanso.
     const zero = step(S, { type: 'rest.adjust', by: -15 }, NOW + 80 * SEC)
     expect(zero.state.active.rest).toBe(null)
@@ -396,8 +397,8 @@ describe('o controlador do treino: o descanso', () => {
     // Acabado (o "Pronto"): o +15 começa outro de 15 s para a mesma série; o -15 acaba.
     const over = NOW + 95 * SEC
     const again = step(S, { type: 'rest.adjust', by: 15 }, over)
-    expect(again.state.active.rest).toEqual({ endsAt: over + 15 * SEC, total: 15, forIdx: 0, forSet: 0, kind: 'rest' })
-    expect(again.effects[0]).toEqual({ type: 'rest.started', endsAt: over + 15 * SEC, total: 15, kind: 'rest' })
+    expect(again.state.active.rest).toEqual({ endsAt: over + 15 * SEC, total: 15, forIdx: 0, forSet: 0, kind: 'rest', rk: 'work' })
+    expect(again.effects[0]).toEqual({ type: 'rest.started', endsAt: over + 15 * SEC, total: 15, kind: 'rest', rk: 'work' })
     const done = step(S, { type: 'rest.adjust', by: -15 }, over)
     expect(done.state.active.rest).toBe(null)
     expect(types(done)).toEqual(['rest.cleared', 'activity.update'])
@@ -423,6 +424,163 @@ describe('o controlador do treino: o descanso', () => {
       expect(out.effects).toEqual([])
     }
     expect(() => step(S, { type: 'rest.adjust', by: 10 }, T)).toThrow(TypeError)
+  })
+})
+
+// A marca da série e o descanso como o toggle do openGym 1.4.6 (views/Workout.jsx:2315-2461, issue
+// #232): a pausa (#976), o descanso de transição (D#487), o descanso antes do aquecimento (#853) e o
+// tipo do descanso, o rk (#165). Os valores esperados saem das funções do lib que o toggle chama.
+describe('o controlador do treino: a marca e o descanso do openGym 1.4.6', () => {
+  const sq = (n, extra = {}) => Array.from({ length: n }, () => ({ w: 60, r: 5, done: false, ...extra }))
+  const warmup = { w: 30, r: 5, done: false, phase: 'warmup' }
+  const restOf = out => out.state.active.rest
+  const startedOf = out => out.effects.find(e => e.type === 'rest.started') || null
+
+  it('marcar uma série com o treino pausado retoma o treino com o now, como o resumeWorkout (#976)', () => {
+    const PAUSED = NOW + 5 * 60 * SEC
+    const old = { from: NOW + SEC, to: NOW + 31 * SEC }
+    const begun = begin(doc())
+    const S = { ...begun, active: { ...begun.active, pausedAt: PAUSED, pausedMs: 30 * SEC, pauses: [old] } }
+    expect(isPaused(S.active)).toBe(true)
+    const at = PAUSED + 2 * 60 * SEC
+    // O openGym lê o relógio no resumeWorkout; o controlador passa o now, e o relógio não é lido.
+    vi.spyOn(Date, 'now').mockImplementation(() => { throw new Error('o controlador leu o Date.now') })
+    const out = mark(S, 0, 0, true, at)
+    vi.restoreAllMocks()
+    const expected = resumeWorkout(clone(S.active), at)
+    expect(out.state.active.start).toBe(expected.start)
+    expect(out.state.active.start).toBe(NOW + 2 * 60 * SEC)
+    expect(out.state.active.pausedMs).toBe(expected.pausedMs)
+    expect(out.state.active.pausedMs).toBe(150 * SEC)
+    expect(out.state.active.pauses).toEqual([old, { from: PAUSED, to: at }])
+    expect('pausedAt' in out.state.active).toBe(false)
+    expect(rows(out.state)[0].at).toBe(at)
+    expect(restOf(out).endsAt).toBe(at + 90 * SEC)
+    // Desmarcar não retoma: o toggle só retoma quando a série fica feita.
+    const marked = { ...out.state, active: { ...out.state.active, pausedAt: at + 10 * SEC } }
+    const undone = mark(marked, 0, 0, false, at + 60 * SEC)
+    expect(undone.state.active.pausedAt).toBe(at + 10 * SEC)
+    expect(undone.state.active.start).toBe(out.state.active.start)
+    // Sem pausa, marcar não mexe no start nem grava pausedMs.
+    const plain = mark(begun, 0, 0, true, at)
+    expect(plain.state.active.start).toBe(NOW)
+    expect('pausedMs' in plain.state.active).toBe(false)
+  })
+
+  it('a última série de um exercício com outro depois descansa o de transição, salvo o descanso próprio (D#487)', () => {
+    const two = (target0 = {}, extra = {}, sets0 = sq(2)) => withEntries(doc(extra), [
+      { id: SQUAT, target: { mode: 'reps', ...target0 }, sets: sets0 },
+      { id: BENCH, target: { mode: 'reps' }, sets: sq(1, { w: 50, r: 8 }) },
+    ])
+    const lastOf = (S, now = NOW + 100 * SEC) => mark(mark(S, 0, 0).state, 0, 1, true, now)
+    // O do exercício: entre as séries, o descanso comum; depois da última, o nextRestSec.
+    const own = two({ nextRestSec: 150 }, { nextRestSec: 120 })
+    expect(restOf(mark(own, 0, 0)).total).toBe(90)
+    const into = lastOf(own)
+    expect(transitionRestFor(into.state.active.entries, [0], 120)).toBe(150)
+    expect(restOf(into)).toMatchObject({ endsAt: NOW + 250 * SEC, total: 150, forIdx: 0, forSet: 1, kind: 'rest' })
+    expect(startedOf(into)).toMatchObject({ endsAt: NOW + 250 * SEC, total: 150 })
+    // O do perfil, quando o exercício não tem.
+    expect(restOf(lastOf(two({}, { nextRestSec: 120 }))).total).toBe(120)
+    // O perfil com 0 é sem descanso: o que contava acaba.
+    const none = lastOf(two({}, { nextRestSec: 0 }))
+    expect(restOf(none)).toBe(null)
+    expect(types(none)).toEqual(['haptic', 'rest.cleared', 'activity.update'])
+    // O "sem descanso" do exercício vence o do perfil.
+    expect(restOf(lastOf(two({ nextRestOff: true }, { nextRestSec: 120 })))).toBe(null)
+    // Sem nenhum dos dois, o descanso comum, como antes.
+    expect(restOf(lastOf(two())).total).toBe(90)
+    // A série com descanso próprio fica com ele.
+    expect(restOf(lastOf(two({ nextRestSec: 150 }, {}, [{ w: 60, r: 5, done: false }, { w: 60, r: 5, done: false, restSec: 45 }]))).total).toBe(45)
+    // No superset, o maior do grupo, quando a última volta acaba.
+    const ss = withEntries(doc(), [
+      { id: CURL, sg: 'g1', target: { mode: 'reps', sg: 'g1', nextRestSec: 100 }, sets: sq(1, { w: 12, r: 10 }) },
+      { id: BENCH, sg: 'g1', target: { mode: 'reps', sg: 'g1', nextRestSec: 200 }, sets: sq(1, { w: 40, r: 10 }) },
+      { id: SQUAT, target: { mode: 'reps' }, sets: sq(1) },
+    ])
+    const round = mark(mark(ss, 0, 0).state, 1, 0, true, NOW + 30 * SEC)
+    expect(transitionRestFor(round.state.active.entries, [0, 1], undefined)).toBe(200)
+    expect(restOf(round)).toMatchObject({ total: 200, forIdx: 1, forSet: 0 })
+  })
+
+  it('a última série descansa também antes de um exercício que começa com aquecimento, nos três ramos (#853)', () => {
+    // O exercício simples.
+    const single = withEntries(doc(), [
+      { id: SQUAT, target: { mode: 'reps' }, sets: sq(1) },
+      { id: BENCH, target: { mode: 'reps' }, sets: [warmup, ...sq(1, { w: 50, r: 8 })] },
+    ])
+    const out = mark(single, 0, 0)
+    expect(restOf(out)).toMatchObject({ endsAt: NOW + 90 * SEC, total: 90, forIdx: 0, forSet: 0, kind: 'rest' })
+    expect(types(out)).toEqual(['haptic', 'rest.started', 'activity.update'])
+    // A série marcada de novo, depois de o descanso acabar: começa outro.
+    const later = NOW + 200 * SEC
+    const again = mark(mark(out.state, 0, 0, false, later).state, 0, 0, true, later)
+    expect(restOf(again)).toMatchObject({ endsAt: later + 90 * SEC, total: 90 })
+    // O superset que acaba a última volta.
+    const ss = withEntries(doc(), [
+      { id: CURL, sg: 'g1', target: { mode: 'reps', sg: 'g1', restSec: 60 }, sets: sq(1, { w: 12, r: 10 }) },
+      { id: BENCH, sg: 'g1', target: { mode: 'reps', sg: 'g1', restSec: 120 }, sets: sq(1, { w: 40, r: 10 }) },
+      { id: SQUAT, target: { mode: 'reps' }, sets: [warmup, ...sq(1)] },
+    ])
+    const round = mark(mark(ss, 0, 0).state, 1, 0, true, NOW + 30 * SEC)
+    expect(restOf(round)).toMatchObject({ endsAt: NOW + 150 * SEC, total: 120, forIdx: 1, forSet: 0 })
+  })
+
+  it('o descanso guarda o tipo, o rk do restKindAfter, no active.rest e no rest.started, e o +15 do "Pronto" o mantém (#165)', () => {
+    const S = withEntries(doc({ warmupRestSec: 30 }), [
+      { id: SQUAT, target: { mode: 'reps' }, sets: [warmup, { ...warmup, w: 45 }, ...sq(2)] },
+      { id: BENCH, target: { mode: 'reps' }, sets: sq(1, { w: 50, r: 8 }) },
+    ])
+    const w1 = mark(S, 0, 0)
+    expect(restOf(w1)).toEqual({ endsAt: NOW + 30 * SEC, total: 30, forIdx: 0, forSet: 0, kind: 'rest', rk: 'warmup' })
+    expect(startedOf(w1)).toEqual({ type: 'rest.started', endsAt: NOW + 30 * SEC, total: 30, kind: 'rest', rk: 'warmup' })
+    // O último aquecimento descansa o tempo do trabalho, e o tipo continua 'warmup', como o openGym.
+    const w2 = mark(w1.state, 0, 1, true, NOW + 30 * SEC)
+    expect(restOf(w2)).toMatchObject({ total: 90, rk: restKindAfter({ row: rows(w2.state)[1] }) })
+    expect(restOf(w2).rk).toBe('warmup')
+    const work = mark(w2.state, 0, 2, true, NOW + 120 * SEC)
+    expect(restOf(work).rk).toBe('work')
+    expect(startedOf(work).rk).toBe('work')
+    const last = mark(work.state, 0, 3, true, NOW + 210 * SEC)
+    expect(restOf(last).rk).toBe('exercise')
+    expect(startedOf(last).rk).toBe('exercise')
+    // A série marcada de novo, depois de o descanso acabar, leva o tipo dela.
+    const later = NOW + 400 * SEC
+    const recheck = mark(mark(work.state, 0, 2, false, later).state, 0, 2, true, later)
+    expect(restOf(recheck)).toMatchObject({ endsAt: later + 90 * SEC, rk: 'work' })
+    // Contando, o ±15 mantém o tipo; acabado, o +15 começa outro do mesmo tipo.
+    const plus = step(work.state, { type: 'rest.adjust', by: 15 }, NOW + 130 * SEC)
+    expect(restOf(plus).rk).toBe('work')
+    expect(startedOf(plus).rk).toBe('work')
+    const over = NOW + 300 * SEC
+    const ready = step(work.state, { type: 'rest.adjust', by: 15 }, over)
+    expect(restOf(ready)).toEqual({ endsAt: over + 15 * SEC, total: 15, forIdx: 0, forSet: 2, kind: 'rest', rk: 'work' })
+    expect(startedOf(ready)).toEqual({ type: 'rest.started', endsAt: over + 15 * SEC, total: 15, kind: 'rest', rk: 'work' })
+    // Um descanso sem tipo (gravado antes do rk) continua sem tipo no +15 do "Pronto".
+    const legacy = withRest(work.state, { endsAt: NOW + 210 * SEC, total: 90, forIdx: 0, forSet: 2, kind: 'rest' })
+    const legacyPlus = step(legacy, { type: 'rest.adjust', by: 15 }, over)
+    expect(restOf(legacyPlus)).toEqual({ endsAt: over + 15 * SEC, total: 15, forIdx: 0, forSet: 2, kind: 'rest' })
+    expect('rk' in startedOf(legacyPlus)).toBe(false)
+    // No superset: 'superset' entre as voltas e 'exercise' quando a última acaba.
+    const ss = withEntries(doc(), [
+      { id: CURL, sg: 'g1', target: { mode: 'reps', sg: 'g1' }, sets: sq(2, { w: 12, r: 10 }) },
+      { id: BENCH, sg: 'g1', target: { mode: 'reps', sg: 'g1' }, sets: sq(2, { w: 40, r: 10 }) },
+      { id: SQUAT, target: { mode: 'reps' }, sets: sq(1) },
+    ])
+    let s = mark(ss, 0, 0).state
+    const r1 = mark(s, 1, 0, true, NOW + 30 * SEC)
+    expect(restOf(r1).rk).toBe('superset')
+    s = mark(r1.state, 0, 1, true, NOW + 200 * SEC).state
+    const r2 = mark(s, 1, 1, true, NOW + 230 * SEC)
+    expect(restOf(r2).rk).toBe('exercise')
+    // A pausa de trocar de lado não tem tipo.
+    const plank = withEntries(doc(), [
+      { id: PLANK, target: { mode: 'time', sec: 30, side: true }, sets: [{ sec: 30, w: 0, done: false, side: 'L' }, { sec: 30, w: 0, done: false, side: 'R' }] },
+      { id: SQUAT, target: { mode: 'reps' }, sets: sq(1) },
+    ])
+    const left = mark(plank, 0, 0)
+    expect(restOf(left)).toEqual({ endsAt: NOW + 10 * SEC, total: 10, forIdx: 0, forSet: 0, kind: 'switch' })
+    expect(startedOf(left)).toEqual({ type: 'rest.started', endsAt: NOW + 10 * SEC, total: 10, kind: 'switch' })
   })
 })
 
