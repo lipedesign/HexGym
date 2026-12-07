@@ -49,6 +49,9 @@ import Testing
     let live = try #require(try await model.engine.liveActivity())
     #expect(activity.calls == [.start(live, workoutID: "w-hoje", start: try #require(workout.start))])
     #expect(alerts.calls == [.cancel])
+    // O começo do treino pede a permissão de avisar o fim do descanso (Task 9, escolha 6), sem segurar a ação.
+    await session.permission?.value
+    #expect(alerts.permissions == 1)
   }
 
   @Test func markSetPlaysSetLoggedAndSchedulesTheAlertAtEndsAt() async throws {
@@ -62,7 +65,12 @@ import Testing
     let rest = try #require(session.workout?.rest)
     #expect(rest.total == 90); #expect(session.workout?.done == 1)
     #expect(outcome.effects == [.haptic("setLogged"), .restStarted(endsAt: rest.endsAt, total: 90, kind: "rest"), .activityUpdate])
-    #expect(alerts.calls == [.schedule(at: rest.endsAt, title: SessionEffects.alertTitle(kind: "rest"), body: "")])
+    // O título e o corpo do aviso, no idioma do aparelho (os textos estão no RestPanelModelTests): o corpo diz
+    // a série que vem depois do descanso.
+    let effects = SessionEffects(alerts: alerts, activity: activity)
+    let body = effects.alertBody(session.workout)
+    #expect(body.hasSuffix(".")); #expect(body.count > 1)
+    #expect(alerts.calls == [.schedule(at: rest.endsAt, title: effects.alertTitle(kind: "rest"), body: body)])
     // A Live Activity recebe o modelo lido depois da ação, inteiro: a série seguinte, com o descanso
     // dela, e o descanso que começou. O motor dá o mesmo modelo lido no ms da ação ou depois (rodada 2).
     let live = try #require(try await model.engine.liveActivity())
@@ -106,7 +114,8 @@ import Testing
     await running.refresh()
     let rest = try #require(running.workout?.rest)
     #expect(rest.endsAt > now); #expect(rest.remaining > 60)
-    #expect(alerts.calls == [.schedule(at: rest.endsAt, title: SessionEffects.alertTitle(kind: "rest"), body: "")])
+    let effects = SessionEffects(alerts: alerts, activity: activity)
+    #expect(alerts.calls == [.schedule(at: rest.endsAt, title: effects.alertTitle(kind: "rest"), body: effects.alertBody(running.workout))])
 
     // O mesmo documento, gravado 100 s antes: o descanso acabou há 25 s.
     let late = RecordedAlerts()
@@ -148,8 +157,12 @@ import Testing
   enum Call: Equatable { case schedule(at: Date, title: String, body: String), cancel }
   private(set) var calls: [Call] = []
 
+  // Os pedidos de permissão, à parte das chamadas: o WorkoutSession pede sem esperar.
+  private(set) var permissions = 0
+
   @MainActor func schedule(at: Date, title: String, body: String) async { calls.append(.schedule(at: at, title: title, body: body)) }
   @MainActor func cancel() async { calls.append(.cancel) }
+  @MainActor func requestPermission() async { permissions += 1 }
 }
 
 // A Live Activity falsa: guarda as chamadas, na ordem, no ator principal dos testes.

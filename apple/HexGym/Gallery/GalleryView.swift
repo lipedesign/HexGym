@@ -88,7 +88,8 @@ enum GalleryAnchor {
 //   -HexGymSection inputs       rola até uma parte (GalleryAnchor)
 //   -HexGymAction start         abre a tela do treino; rest começa o descanso; stamp derruba o carimbo;
 //                               sheet abre as entradas na tela que sobe
-//   -HexGymRestSeconds 3        o descanso do anel, no lugar dos 90 s
+//   -HexGymRestSeconds 3        o descanso do anel, no lugar dos 90 s (com -HexGymFixture, também o
+//                               do treino: FixtureLoader.restSeconds, Task 9)
 //   -HexGymDemo YES             o roteiro do vídeo
 enum GalleryLaunch {
   private static var defaults: UserDefaults { .standard }
