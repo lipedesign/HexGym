@@ -21,7 +21,7 @@
   "stack": "node",
   "package_manager": "npm",
   "checks": {
-    "install": "npm ci && npm ci --prefix frontend",
+    "install": "npm ci && npm ci --prefix frontend && npm ci --prefix api",
     "lint": "",
     "typecheck": "",
     "test": "node scripts/hexgym/check.mjs",
