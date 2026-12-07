@@ -49,9 +49,74 @@ enum FetchReply: Sendable {
       headers[name.lowercased()] = "\(value)"
     }
     let url = response.url?.absoluteString ?? ""
-    return .response(status: response.statusCode, statusText: HTTPURLResponse.localizedString(forStatusCode: response.statusCode),
+    return .response(status: response.statusCode, statusText: reasonPhrases[response.statusCode] ?? "",
                      url: url, redirected: requested.absoluteString != url, headers: headers, body: body)
   }
+
+  // O statusText: a frase do HTTP em inglês (RFC 9110 e os registros da IANA), a mesma em todo
+  // idioma, como a do fetch do navegador. O HTTPURLResponse.localizedString sai traduzido, e diz
+  // "no error" para o 200. Um código fora da lista fica com o texto vazio, como no HTTP/2.
+  static let reasonPhrases: [Int: String] = [
+    100: "Continue", 101: "Switching Protocols", 200: "OK", 201: "Created", 202: "Accepted",
+    203: "Non-Authoritative Information", 204: "No Content", 205: "Reset Content", 206: "Partial Content",
+    300: "Multiple Choices", 301: "Moved Permanently", 302: "Found", 303: "See Other", 304: "Not Modified",
+    307: "Temporary Redirect", 308: "Permanent Redirect", 400: "Bad Request", 401: "Unauthorized",
+    402: "Payment Required", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 406: "Not Acceptable",
+    407: "Proxy Authentication Required", 408: "Request Timeout", 409: "Conflict", 410: "Gone",
+    411: "Length Required", 412: "Precondition Failed", 413: "Content Too Large", 414: "URI Too Long",
+    415: "Unsupported Media Type", 416: "Range Not Satisfiable", 417: "Expectation Failed",
+    421: "Misdirected Request", 422: "Unprocessable Content", 425: "Too Early", 426: "Upgrade Required",
+    428: "Precondition Required", 429: "Too Many Requests", 431: "Request Header Fields Too Large",
+    451: "Unavailable For Legal Reasons", 500: "Internal Server Error", 501: "Not Implemented", 502: "Bad Gateway",
+    503: "Service Unavailable", 504: "Gateway Timeout", 505: "HTTP Version Not Supported",
+    511: "Network Authentication Required",
+  ]
+
+  // O texto de um erro do URLSession, em inglês e o mesmo em todo idioma do aparelho. O
+  // localizedDescription sai traduzido ("A conexão de rede foi perdida."), e o coach do openGym
+  // reconhece uma conexão que caiu pelo texto em inglês (o DROPPED de api/coach/core/adapters/http.js)
+  // e então tenta de novo. Os textos são os da Apple em inglês; outro erro sai no formato genérico
+  // dela, com o domínio e o código.
+  static func failureText(_ error: any Error) -> String {
+    let error = error as NSError
+    if error.domain == NSURLErrorDomain, let text = urlErrorTexts[error.code] { return text }
+    return "The operation couldn’t be completed. (\(error.domain) error \(error.code).)"
+  }
+
+  static let urlErrorTexts: [Int: String] = [
+    NSURLErrorUnknown: "An unknown error occurred.",
+    NSURLErrorCancelled: "cancelled",
+    NSURLErrorBadURL: "unsupported URL",
+    NSURLErrorTimedOut: "The request timed out.",
+    NSURLErrorUnsupportedURL: "unsupported URL",
+    NSURLErrorCannotFindHost: "A server with the specified hostname could not be found.",
+    NSURLErrorCannotConnectToHost: "Could not connect to the server.",
+    NSURLErrorNetworkConnectionLost: "The network connection was lost.",
+    NSURLErrorDNSLookupFailed: "A server with the specified hostname could not be found.",
+    NSURLErrorHTTPTooManyRedirects: "too many HTTP redirects",
+    NSURLErrorResourceUnavailable: "The requested resource is unavailable.",
+    NSURLErrorNotConnectedToInternet: "The Internet connection appears to be offline.",
+    NSURLErrorRedirectToNonExistentLocation: "The requested resource does not exist.",
+    NSURLErrorBadServerResponse: "The server returned a bad response.",
+    NSURLErrorUserCancelledAuthentication: "The user cancelled the authentication.",
+    NSURLErrorUserAuthenticationRequired: "User authentication is required.",
+    NSURLErrorZeroByteResource: "The resource is empty.",
+    NSURLErrorCannotDecodeRawData: "The data could not be decoded.",
+    NSURLErrorCannotDecodeContentData: "The data could not be decoded.",
+    NSURLErrorCannotParseResponse: "cannot parse response",
+    NSURLErrorAppTransportSecurityRequiresSecureConnection: "The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.",
+    NSURLErrorDataLengthExceedsMaximum: "The resource exceeds the maximum size.",
+    NSURLErrorInternationalRoamingOff: "International roaming is currently off.",
+    NSURLErrorCallIsActive: "A data connection cannot be established since a call is currently active.",
+    NSURLErrorDataNotAllowed: "A data connection is not currently allowed.",
+    NSURLErrorSecureConnectionFailed: "An SSL error has occurred and a secure connection to the server cannot be made.",
+    NSURLErrorServerCertificateHasBadDate: "The certificate for this server is invalid.",
+    NSURLErrorServerCertificateUntrusted: "The certificate for this server is invalid.",
+    NSURLErrorServerCertificateHasUnknownRoot: "The certificate for this server is invalid.",
+    NSURLErrorServerCertificateNotYetValid: "The certificate for this server is invalid.",
+    NSURLErrorClientCertificateRejected: "The server did not accept the certificate.",
+    NSURLErrorClientCertificateRequired: "The server requires a client certificate.",
+  ]
 
   var json: String {
     let object: [String: Any] = switch self {

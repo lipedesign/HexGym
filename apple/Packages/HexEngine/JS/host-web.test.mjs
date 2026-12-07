@@ -25,8 +25,8 @@ const SOURCE = fs.readFileSync(new URL('./host-web.js', import.meta.url), 'utf8'
 // Um contexto sem os globais da web, com o host-web.js rodado nele.
 function sandbox() {
   const context = vm.createContext({})
-  const missing = vm.runInContext('[typeof URL, typeof URLSearchParams, typeof TextEncoder, typeof TextDecoder, typeof Blob, typeof AbortController].join()', context)
-  assert.equal(missing, 'undefined,undefined,undefined,undefined,undefined,undefined', 'o contexto já tinha os globais da web')
+  const missing = vm.runInContext('[typeof URL, typeof URLSearchParams, typeof TextEncoder, typeof TextDecoder, typeof Blob, typeof AbortController, typeof btoa, typeof atob].join()', context)
+  assert.equal(missing, 'undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined', 'o contexto já tinha os globais da web')
   vm.runInContext(`'use strict';${SOURCE.replace(/^export /gm, '')}`, context, { filename: 'host-web.js' })
   return context
 }
@@ -143,12 +143,28 @@ test('text codec round-trips', () => {
   // O fatal recusa com TypeError, o ignoreBOM deixa o BOM, e o decode aceita ArrayBuffer, outro
   // TypeArray, DataView e nada.
   assert.throws(() => new web.TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array([0xff])), e => e.name === 'TypeError')
-  assert.equal(new web.TextDecoder('utf8', { ignoreBOM: true }).decode(new Uint8Array([0xef, 0xbb, 0xbf, 0x61])), '﻿a')
+  assert.equal(new web.TextDecoder('utf8', { ignoreBOM: true }).decode(new Uint8Array([0xef, 0xbb, 0xbf, 0x61])), '\ufeffa')
   assert.equal(dec.decode(bytes.buffer), text); assert.equal(dec.decode(new DataView(bytes.buffer, 0, 5)), 'Remad')
   assert.equal(dec.decode(new Uint16Array([0x6261])), 'ab'); assert.equal(dec.decode(), '')
   assert.throws(() => new web.TextDecoder('latin1'), e => e.name === 'RangeError')
   const into = new Uint8Array(4), r = enc.encodeInto('açúcar', into)
   assert.deepEqual([r.read, r.written, [...into]], [2, 3, [0x61, 0xc3, 0xa7, 0]])
+
+  // O btoa e o atob, o base64 de um texto binário (o mintHandle do coach-local.js), como no Node: um
+  // caractere acima de U+00FF, ou um base64 malformado, lança o InvalidCharacterError.
+  const binary = Array.from({ length: 256 }, (_, i) => String.fromCharCode(i)).join('')
+  for (const s of ['', 'a', 'ab', 'abc', 'çã', binary, undefined, null, 12]) {
+    assert.equal(web.btoa(s), btoa(s), String(s).slice(0, 10)); assert.equal(web.atob(btoa(s)), atob(btoa(s)))
+  }
+  for (const s of ['YQ', ' Y W\nI =', 'YWJj\t', 'AA==', 'YQ==']) assert.equal(web.atob(s), atob(s), s)
+  const refused = (fn, s) => {
+    let mine, node
+    try { fn(web)(s) } catch (e) { mine = [e.name, e.message] }
+    try { fn(globalThis)(s) } catch (e) { node = [e.name, e.message] }
+    assert.deepEqual(mine, node, s); assert.ok(node, s)
+  }
+  for (const s of ['ā', 'a💪']) refused(g => g.btoa, s)
+  for (const s of ['Y', 'YQ=', 'YQ==a', 'Y=Q=', 'YQ===', '!!!!', 'é===']) refused(g => g.atob, s)
 })
 
 test('blob slices and reads', async () => {

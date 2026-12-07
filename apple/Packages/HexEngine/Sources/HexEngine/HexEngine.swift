@@ -322,7 +322,7 @@ public actor HexEngine {
       if timedOut {
         reply(.failure("o servidor não respondeu em \(Self.seconds(deadline)) s", code: URLError.timedOut.rawValue))
       } else if let error {
-        reply(.failure(error.localizedDescription, code: (error as NSError).code))
+        reply(.failure(FetchReply.failureText(error), code: (error as NSError).code))
       } else if let response = response as? HTTPURLResponse {
         reply(.from(response, data ?? Data(), requested: request.url))
       } else {

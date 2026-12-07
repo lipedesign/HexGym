@@ -151,10 +151,12 @@ export async function buildCases(load) {
   })
   add('terminar à 01:00 o treino que passou da meia-noite', 'session-controller.js', 'step', [night, { type: 'finish' }, instant([2026, 10, 27, 1, 0])])
 
-  // O plano compartilhado (plan-share.js) com dois exercícios personalizados com link (issue #26): o
-  // cleanUrl do media-refs.js limpa cada link pelo URL, na ida e na volta. Sem o URL no motor, o
-  // link se perdia no JavaScriptCore. Um link vem sem esquema; o outro, com um nome de domínio com
-  // acento, que vira xn--, e um espaço na busca. O dia do exported é o de quem grava.
+  // O plano compartilhado (plan-share.js) com dois exercícios personalizados com link (issue #26).
+  // Quem prova o link é o caso do buildPlanBundle: ele passa cada link pelo cleanUrl do media-refs.js,
+  // que usa o URL, e sem o URL no motor o link se perdia no JavaScriptCore. Um link vem sem esquema;
+  // o outro, com um nome de domínio com acento, que vira xn--, e um espaço na busca. O dia do
+  // exported é o de quem grava. O parsePlan não chama o cleanUrl (o link só é limpo de novo no
+  // mergePlan): o caso dele confere que o arquivo de outra pessoa é lido igual, com os links como vieram.
   const shared = {
     unit: 'kg', week: { 1: ['rotina-link'] },
     customEx: [

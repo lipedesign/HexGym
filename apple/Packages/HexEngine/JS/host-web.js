@@ -1,7 +1,7 @@
 // O que o JavaScriptCore não tem da web e o motor usa (issue #26): o URL e o URLSearchParams (o
 // cleanUrl do media-refs.js, o import-hevy.js, o coach), o TextEncoder, o TextDecoder e o Blob (o
-// zip.js e o fit-export.js), o AbortController e o AbortSignal (o coach) e o fetch, pela ponte do
-// URLSession do Swift. Cada global entra só quando falta: o Node e o navegador ficam com os deles. O
+// zip.js e o fit-export.js), o AbortController e o AbortSignal (o coach), o btoa e o atob (o
+// mintHandle do coach-local.js) e o fetch, pela ponte do URLSession do Swift. Cada global entra só quando falta: o Node e o navegador ficam com os deles. O
 // polyfills.js importa este arquivo antes de tudo, para os globais existirem quando o lib roda.
 //
 // Sem dependência e sem nada do Node ou do navegador: só a linguagem, para rodar igual no
@@ -198,6 +198,51 @@ export function base64Decode(text) {
   return out.slice(0, n)
 }
 
+// O btoa e o atob do HTML Standard, sobre um texto binário (um caractere por byte), com o
+// forgiving-base64 do Infra Standard na volta. As recusas e as mensagens são as do Node 22, um
+// InvalidCharacterError como o DOMException do navegador.
+const invalidCharacter = message => new WebError(message, 'InvalidCharacterError')
+
+function webBtoa(data) {
+  if (arguments.length === 0) throw new TypeError('btoa: falta o texto')
+  const s = String(data)
+  const bytes = new Uint8Array(s.length)
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c > 0xff) throw invalidCharacter('Invalid character')
+    bytes[i] = c
+  }
+  return base64Encode(bytes)
+}
+
+const BASE64_SPACE = new Set([0x09, 0x0a, 0x0c, 0x0d, 0x20])
+
+function webAtob(data) {
+  if (arguments.length === 0) throw new TypeError('atob: falta o texto')
+  const s = String(data)
+  let count = 0, equals = 0, clean = ''
+  for (const ch of s) {
+    const c = ch.codePointAt(0)
+    if (BASE64_SPACE.has(c)) continue
+    count++
+    if (ch === '=') equals++
+    else if (!B64_INDEX.has(ch) || equals) throw invalidCharacter('Invalid character')
+    else clean += ch
+    if (equals > 2) throw invalidCharacter('Invalid character')
+  }
+  let rest = count % 4
+  if (!rest) rest = (count - equals) % 4
+  else if (equals) throw invalidCharacter('Invalid character')
+  if (rest === 1) throw invalidCharacter('The string to be decoded is not correctly encoded.')
+  let out = '', acc = 0, bits = 0
+  for (const ch of clean) {
+    acc = ((acc << 6) | B64_INDEX.get(ch)) & 0xffffff
+    bits += 6
+    if (bits >= 8) { bits -= 8; out += String.fromCharCode((acc >> bits) & 0xff) }
+  }
+  return out
+}
+
 /* --------------------------------------------------------------- TextEncoder e TextDecoder -- */
 
 class WebTextEncoder {
@@ -318,7 +363,7 @@ webClass(WebBlob, 'Blob')
 /* ---------------------------------------------------------------- AbortController e AbortSignal -- */
 
 // O erro de um abort ou de um prazo, com o name e o code do DOMException do navegador.
-const ERROR_CODES = { AbortError: 20, TimeoutError: 23 }
+const ERROR_CODES = { InvalidCharacterError: 5, AbortError: 20, TimeoutError: 23 }
 class WebError extends Error {
   constructor(message, name) {
     super(message)
@@ -1358,6 +1403,10 @@ define('TextDecoder', WebTextDecoder)
 define('Blob', WebBlob)
 define('AbortSignal', WebAbortSignal)
 define('AbortController', WebAbortController)
+Object.defineProperty(webBtoa, 'name', { value: 'btoa', configurable: true })
+Object.defineProperty(webAtob, 'name', { value: 'atob', configurable: true })
+define('btoa', webBtoa)
+define('atob', webAtob)
 if (typeof fetchBridge === 'function' && typeof abortBridge === 'function') {
   Object.defineProperty(webFetch, 'name', { value: 'fetch', configurable: true })
   define('fetch', webFetch)

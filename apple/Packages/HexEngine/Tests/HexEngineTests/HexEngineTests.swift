@@ -100,10 +100,11 @@ func openGymVersion() -> String {
           == #"{"a":[1,{"b":2}],"d":"1970-01-01T00:00:00.000Z"}"#)
 }
 // O que o JavaScriptCore não tem e o host-web.js dá ao motor (issue #26). URL: o cleanUrl do
-// media-refs.js. fetch: o import-hevy.js e o coach. TextEncoder, TextDecoder e Blob: o zip.js.
+// media-refs.js. fetch: o import-hevy.js e o coach. TextEncoder, TextDecoder e Blob: o zip.js. btoa:
+// o mintHandle do coach-local.js.
 @Test func webGlobalsTheEngineHas() async throws {
-  #expect(try await loaded().evaluate("[URL, URLSearchParams, fetch, TextEncoder, TextDecoder, Blob, AbortController, AbortSignal].map(f => typeof f).join()")
-          == "function,function,function,function,function,function,function,function")
+  #expect(try await loaded().evaluate("[URL, URLSearchParams, fetch, TextEncoder, TextDecoder, Blob, AbortController, AbortSignal, btoa, atob].map(f => typeof f).join()")
+          == "function,function,function,function,function,function,function,function,function,function")
 }
 
 // O fetch do motor pela ponte do URLSession (issue #26). Cada teste usa um nome de servidor só dele
@@ -131,7 +132,7 @@ func message(_ error: (any Error)?) -> String {
       const r = await fetch('https://ok.test/v1/x?y=1', { method: 'post', headers: { 'api-key': 'k', 'Content-Type': 'application/json' }, body: JSON.stringify({ a: 1 }) })
       const b = await fetch(new URL('/nada', 'https://bin.test'))
       return { status: r.status, ok: r.ok, conta: r.headers.get('x-conta'), semBody: r.body === undefined, json: await r.json(),
-               outro: [b.status, b.ok, Array.from(new Uint8Array(await b.arrayBuffer()))] }
+               outro: [b.status, b.ok, Array.from(new Uint8Array(await b.arrayBuffer()))], statusText: [r.statusText, b.statusText] }
     }
     """)
   let reply = try object(await e.runAsync("t", []))
@@ -139,6 +140,8 @@ func message(_ error: (any Error)?) -> String {
   #expect(reply["semBody"] as? Bool == true)
   #expect(reply["json"] as? NSDictionary == ["ok": true, "nome": "ação"] as NSDictionary)
   #expect(reply["outro"] as? NSArray == [404, false, [0, 255, 128]] as NSArray)
+  // A frase do HTTP em inglês, em qualquer idioma do aparelho.
+  #expect(reply["statusText"] as? [String] == ["OK", "Not Found"])
   // O pedido que chegou ao URLSession: o método, os cabeçalhos, o corpo e o prazo de 30 minutos.
   let sent = try #require(FakeNetwork.seen("ok.test").first)
   #expect(sent.url == "https://ok.test/v1/x?y=1"); #expect(sent.method == "POST")
@@ -146,11 +149,30 @@ func message(_ error: (any Error)?) -> String {
   #expect(String(decoding: sent.body, as: UTF8.self) == #"{"a":1}"#); #expect(sent.timeout == 30 * 60)
 }
 
+// O DROPPED do coach do openGym (api/coach/core/adapters/http.js), a regex das conexões que caíram,
+// lida do arquivo, como o coach a usa.
+func droppedPattern() throws -> NSRegularExpression {
+  var root = URL(fileURLWithPath: #filePath)
+  for _ in 0..<6 { root.deleteLastPathComponent() }
+  let code = try String(contentsOf: root.appending(path: "api/coach/core/adapters/http.js"), encoding: .utf8)
+  let line = try #require(code.split(separator: "\n").first { $0.hasPrefix("const DROPPED = /") })
+  let body = line.dropFirst("const DROPPED = /".count)
+  let pattern = try #require(body.range(of: "/i;", options: .backwards).map { String(body[..<$0.lowerBound]) })
+  return try NSRegularExpression(pattern: pattern, options: .caseInsensitive)
+}
+
 @Test func fetchErrorRejects() async throws {
-  FakeNetwork.answer("offline.test", .fail(.notConnectedToInternet))
-  let e = try await fetching("() => fetch('https://offline.test/').then(r => r.text())")
-  let error = await #expect(throws: EngineError.self) { try await e.runAsync("t", []) }
-  #expect(message(error).contains("TypeError: fetch failed"))
+  FakeNetwork.answer("offline.test", .fail(.notConnectedToInternet)); FakeNetwork.answer("dropped.test", .fail(.networkConnectionLost))
+  let e = try await fetching("(host) => fetch(`https://${host}/`).then(r => r.text())")
+  let error = await #expect(throws: EngineError.self) { try await e.runAsync("t", ["offline.test"]) }
+  #expect(message(error).contains("TypeError: fetch failed: The Internet connection appears to be offline."))
+  // A conexão que caiu sai no texto em inglês da Apple, que não depende do idioma do aparelho, e o
+  // coach a reconhece pelo DROPPED e tenta de novo.
+  let dropped = message(await #expect(throws: EngineError.self) { try await e.runAsync("t", ["dropped.test"]) })
+  #expect(dropped.contains("fetch failed: The network connection was lost."))
+  #expect(FetchReply.failureText(URLError(.networkConnectionLost)) == "The network connection was lost.")
+  let regex = try droppedPattern()
+  #expect(regex.firstMatch(in: dropped, range: NSRange(dropped.startIndex..., in: dropped)) != nil)
   // O motor segue usável depois da rejeição.
   #expect(try await e.evaluate("String(1 + 1)") == "2")
 }
@@ -204,6 +226,7 @@ func message(_ error: (any Error)?) -> String {
   #expect(String(decoding: try await withSignal, as: UTF8.self) == "devagar")
   #expect(message(await without).contains("fetch failed: o servidor não respondeu em"))
   // A sessão do motor deixa o prazo com o fetch: os dois prazos do URLSession são de 30 minutos.
+  #expect(HexEngine.fetchDeadline == .seconds(30))
   let session = HexEngine().session.configuration
   #expect(session.timeoutIntervalForRequest == 30 * 60); #expect(session.timeoutIntervalForResource == 30 * 60)
   #expect(session.httpCookieStorage == nil); #expect(session.httpShouldSetCookies == false)
