@@ -18,6 +18,7 @@ import * as actions from './actions.js'
 import { WATCH_SNAPSHOT_MAX, fitSnapshot, iosBytes, sidOk, watchSetIds, watchSnapshot } from './watch.js'
 import { buildDemoState } from '../../../../frontend/src/lib/demoSeed.js'
 import { padHistory } from '../../../../scripts/hexgym/engine-load.mjs'
+import { bestSetFor } from '../../../../frontend/src/lib/exercise-history.js'
 
 const pack = lang => zlib.inflateRawSync(fs.readFileSync(new URL(`../Sources/HexEngine/Resources/langs/${lang}.json.deflate`, import.meta.url))).toString('utf8')
 R.setLanguage(pack('en'), pack('pt-BR'))
@@ -239,6 +240,13 @@ test('with 1,040 workouts, 30 routines and 70-letter names, the JSON fits 48 KB,
   assert.equal(tiny.active.entries.reduce((n, e) => n + e.sets.length, 0), sets)
   // O resumo que entra não muda.
   assert.ok(full.ready.others.length === 29)
+  // O best de cada exercício do treino é o do bestSetFor do openGym sobre o histórico inteiro.
+  const D = JSON.parse(R.document())
+  for (const e of full.active.entries) {
+    const b = bestSetFor(D, e.id, e.mode)?.set
+    assert.deepEqual(e.best, b ? (e.mode === 'time' ? { sec: b.sec ?? null, w: b.w ?? null } : { w: b.w ?? null, r: b.r ?? null }) : undefined, e.id)
+  }
+  assert.ok(full.active.entries.some(e => e.best))
 })
 
 test('a snapshot after set.mark reuses ready, last and best; a routine change makes a new ready, a saved workout a new best', () => {
