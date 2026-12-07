@@ -86,13 +86,15 @@ func openGymVersion() -> String {
   #expect("\(String(describing: missing))".contains("nope.js#x"))
   try await e.restore(Data("{}".utf8)); #expect(try object(await e.document())["workouts"] != nil)
 }
-// O teste espera o timer de 60 ms, que vem depois dos outros, em vez de um tempo fixo: com os
-// testes do fetch (issue #26), mais motores carregam ao mesmo tempo, e os 300 ms de antes às vezes
-// não bastavam para o Swift acordar os timers numa máquina carregada.
+// O teste espera o timer de 60 ms e o de 20 ms, em vez de um tempo fixo: com os testes do fetch
+// (issue #26), mais motores carregam ao mesmo tempo, e os 300 ms de antes às vezes não bastavam para o
+// Swift acordar os timers numa máquina carregada. E os timers não voltam ao ator na ordem do prazo: com
+// a máquina carregada, o de 60 ms pode chegar antes do de 20 ms, e por isso a espera é pelos dois. O
+// hits == 1 depois prova que o de 20 ms disparou uma vez só e que o cancelado (o += 10) não disparou.
 @Test func timersFireOnceAndCanBeCancelled() async throws {
   let e = try await loaded()
   _ = try await e.evaluate("globalThis.hits = 0; globalThis.done = false; setTimeout(() => hits++, 20); clearTimeout(setTimeout(() => hits += 10, 20)); setTimeout(() => { throw new Error('timer') }, 5); setTimeout(() => { done = true }, 60); 0")
-  try await FakeNetwork.waitFor { try await e.evaluate("String(done)") == "true" }
+  try await FakeNetwork.waitFor { try await e.evaluate("String(done && hits >= 1)") == "true" }
   #expect(try await e.evaluate("String(hits)") == "1")
 }
 @Test func consoleAndStructuredCloneWork() async throws {

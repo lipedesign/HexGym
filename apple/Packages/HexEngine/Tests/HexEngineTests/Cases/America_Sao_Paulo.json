@@ -6395,6 +6395,54 @@
           }
         ]
       }
+    },
+    {
+      "name": "importação do Apple Health com três fusos no texto",
+      "fn": "frontend/src/lib/import-csv.js#parseBodyweight",
+      "args": [
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<HealthData locale=\"pt_BR\">\n <Record type=\"HKQuantityTypeIdentifierBodyMass\" sourceName=\"Balança\" unit=\"kg\" creationDate=\"2024-01-15 07:31:00 +0100\" startDate=\"2024-01-15 07:30:00 +0100\" endDate=\"2024-01-15 07:30:00 +0100\" value=\"80.4\"/>\n <Record type=\"HKQuantityTypeIdentifierBodyMass\" sourceName=\"Balança\" unit=\"kg\" creationDate=\"2024-01-16 22:31:00 -0300\" startDate=\"2024-01-16 22:30:00 -0300\" endDate=\"2024-01-16 22:30:00 -0300\" value=\"80.1\"/>\n <Record type=\"HKQuantityTypeIdentifierBodyMass\" sourceName=\"Balança\" unit=\"kg\" creationDate=\"2024-01-17 06:11:00 +1300\" startDate=\"2024-01-17 06:10:00 +1300\" endDate=\"2024-01-17 06:10:00 +1300\" value=\"79.8\"/>\n</HealthData>",
+        {
+          "unit": "kg"
+        }
+      ],
+      "ignore": [
+        "returned.bodyweight.0.t",
+        "returned.bodyweight.1.t",
+        "returned.bodyweight.2.t"
+      ],
+      "result": {
+        "returned": {
+          "kind": "bodyweight",
+          "source": "Apple Health",
+          "bodyweight": [
+            {
+              "d": "2024-01-15",
+              "w": 80.4,
+              "at": "07:30"
+            },
+            {
+              "d": "2024-01-16",
+              "w": 80.1,
+              "at": "22:30"
+            },
+            {
+              "d": "2024-01-17",
+              "w": 79.8,
+              "at": "06:10"
+            }
+          ],
+          "fileUnit": "kg",
+          "converted": false,
+          "from": "2024-01-15",
+          "to": "2024-01-17"
+        },
+        "args": [
+          "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<HealthData locale=\"pt_BR\">\n <Record type=\"HKQuantityTypeIdentifierBodyMass\" sourceName=\"Balança\" unit=\"kg\" creationDate=\"2024-01-15 07:31:00 +0100\" startDate=\"2024-01-15 07:30:00 +0100\" endDate=\"2024-01-15 07:30:00 +0100\" value=\"80.4\"/>\n <Record type=\"HKQuantityTypeIdentifierBodyMass\" sourceName=\"Balança\" unit=\"kg\" creationDate=\"2024-01-16 22:31:00 -0300\" startDate=\"2024-01-16 22:30:00 -0300\" endDate=\"2024-01-16 22:30:00 -0300\" value=\"80.1\"/>\n <Record type=\"HKQuantityTypeIdentifierBodyMass\" sourceName=\"Balança\" unit=\"kg\" creationDate=\"2024-01-17 06:11:00 +1300\" startDate=\"2024-01-17 06:10:00 +1300\" endDate=\"2024-01-17 06:10:00 +1300\" value=\"79.8\"/>\n</HealthData>",
+          {
+            "unit": "kg"
+          }
+        ]
+      }
     }
   ]
 }
