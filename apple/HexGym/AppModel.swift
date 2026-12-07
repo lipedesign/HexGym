@@ -174,10 +174,14 @@ import os
   // ação nova precisa dizer se muda a lista.
   static func changesRoutineList(_ action: EngineAction) -> Bool {
     switch action {
-    case .createRoutine, .renameRoutine, .duplicateRoutine, .moveRoutine, .deleteRoutine, .restoreRoutine, .loadStarterPlan:
+    case .createRoutine, .renameRoutine, .duplicateRoutine, .moveRoutine, .deleteRoutine, .restoreRoutine, .loadStarterPlan,
+         .programmeStarter:
       true
     case .setRoutineGlyph, .addExercises, .removeSlot, .moveSlot, .replaceSlot, .superset, .unsuperset, .updateSlot,
-         .setWeekDay, .setSetting, .toggleFavourite, .deleteWorkout:
+         .setWeekDay, .setSetting, .toggleFavourite, .deleteWorkout,
+         .programmeNew, .programmeRename, .programmeWeeks, .programmeUseCurrentPlan, .programmeWeek, .programmeCopyWeek,
+         .programmeDelete, .programmeStart, .programmePause, .programmeResume, .programmeEnd, .programmeRepeat,
+         .scheduleMode, .rotationSave, .rotationStart, .rotationStop, .rotationRestart:
       false
     }
   }
