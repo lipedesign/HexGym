@@ -13,6 +13,12 @@
 // recebem o namespace e o lançador pelo ambiente (workoutDoor). Se o começo falhar, um alerta da Apple
 // diz. Com -HexGymWorkout YES, a tela abre sozinha quando há um treino em andamento.
 //
+// A Siri e os Atalhos (Task 15 da fase 3): o StartWorkoutIntent deixa um pedido (StartRequest.pending), e
+// as abas atendem quando aparecem, também quando o pedido abriu o app: o StartRequest.decide, pelo resumo
+// do motor e pelas rotinas, diz se a tela do treino em andamento abre, se um treino começa pelo
+// WorkoutLauncher (o mesmo do Início, o único lugar onde um treino começa) ou se o Início fica na frente.
+// Antes, a aba volta ao Início, de onde o zoom sai.
+//
 // Antes das abas, a primeira abertura (Task 7), quando o documento foi criado agora ou quando este
 // aparelho nunca a viu (OnboardingLaunch.shouldShow). No fim dela, as abas entram com um esmaecido.
 //
@@ -20,6 +26,7 @@
 // abrindo no Início (escolha 1 do plano da fase 3, que troca as três abas da escolha 1 da fase 2, com as
 // Rotinas primeiro).
 import HexDesign
+import os
 import SwiftUI
 
 struct RootView: View {
@@ -182,7 +189,37 @@ private struct RootTabs: View {
       launcher.openOnLaunch()
       Task { await launcher.runDemo(workout, reduceMotion: reduceMotion) }
     }
+    // Um pedido da Siri ou dos Atalhos, que chegou agora ou esperava as abas aparecerem.
+    .onChange(of: StartRequest.pending, initial: true) { _, request in
+      guard request != nil, let request = StartRequest.take() else { return }
+      Task { await answer(request) }
+    }
   }
+
+  // Atende o pedido da Siri: o Início na frente e, pela decisão, a tela do treino em andamento ou um treino
+  // novo pelo WorkoutLauncher. Se o motor não responder, fica o Início, e o detalhe vai para o log.
+  private func answer(_ request: StartRequest) async {
+    tab = .home
+    let decision: StartDecision
+    do {
+      let summary = try await model.engine.home()
+      let routines = try await model.engine.routines().map(\.id)
+      decision = request.decide(home: summary, routines: routines)
+    } catch {
+      Self.logger.error("não deu para atender o pedido da Siri (\(String(describing: type(of: error)), privacy: .public)): \(String(describing: error), privacy: .private)")
+      return
+    }
+    switch decision {
+    case .resume:
+      launcher.open(from: .home, reduceMotion: reduceMotion)
+    case .start(let routineIDs):
+      await launcher.start(routineIDs, from: .home, reduceMotion: reduceMotion)
+    case .chooseOnHome:
+      break
+    }
+  }
+
+  private static let logger = Logger(subsystem: "app.hexgym", category: "siri")
 }
 
 // O documento não abriu: a marca e a linha do erro, como a tela provisória mostrava.

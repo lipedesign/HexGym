@@ -27,6 +27,12 @@
 //
 // Com -HexGymFixture <nome>, só no build Debug, o live() abre um documento preparado numa pasta
 // temporária nova, nunca no App Group (FixtureLoader).
+//
+// A lista das rotinas para a Siri (Task 15 do plano da fase 3): quando o documento abre, e depois de cada
+// ação que muda as rotinas, o AppModel grava o id e o nome de cada rotina em intents/routines.json, no App
+// Group (RoutineList), só quando a lista mudou, e pede ao sistema que leia os parâmetros dos atalhos de
+// novo (HexGymShortcuts). A gravação sai fora do caminho da ação, uma por vez, e o flush() espera por ela.
+// Com um documento preparado, nada vai para o App Group, e a Siri não conhece as rotinas dele.
 
 import Foundation
 import HexEngine
@@ -52,6 +58,13 @@ import os
   // O start() roda uma vez só, mesmo que a janela peça de novo.
   private var started = false
 
+  // A lista das rotinas para a Siri; nil, sem lista (os testes, os documentos preparados e o App Group
+  // que não abriu).
+  private let routineList: RoutineList?
+  // A última lista gravada ou lida do arquivo, para gravar só quando ela muda, e a gravação em andamento.
+  private var publishedRoutines: [RoutineListItem]?
+  private var routinePublish: Task<Void, Never>?
+
   // O aviso do descanso e a Live Activity do treino, que o session usa.
   private let alerts: any RestAlerts
   private let activity: any WorkoutActivityControlling
@@ -74,9 +87,11 @@ import os
 
   // O aviso do descanso e a Live Activity que não fazem nada são os do app até as Tasks 9 e 13.
   init(engine: HexEngine, store: DocumentStore?,
-       alerts: any RestAlerts = SilentRestAlerts(), activity: any WorkoutActivityControlling = SilentWorkoutActivity()) {
+       alerts: any RestAlerts = SilentRestAlerts(), activity: any WorkoutActivityControlling = SilentWorkoutActivity(),
+       routineList: RoutineList? = nil) {
     self.engine = engine
     self.store = store
+    self.routineList = routineList
     self.alerts = alerts
     self.activity = activity
   }
@@ -104,6 +119,7 @@ import os
         origin = .recovered
       }
       state = .ready(Status(exercises: info.exercises, origin: origin))
+      publishRoutines()
     } catch {
       fail(String(describing: error), kind: String(describing: type(of: error)))
     }
@@ -115,7 +131,9 @@ import os
   // um documento que não leu (Foco da revisão 1). Uma ação inválida lança o erro do motor, e nada
   // muda. Devolve o resultado da ação.
   func perform(_ action: EngineAction) async throws -> ActionOutcome {
-    try await change(changed: \ActionOutcome.changed) { try await engine.apply(action) }
+    let outcome = try await change(changed: \ActionOutcome.changed) { try await engine.apply(action) }
+    if outcome.changed, Self.changesRoutineList(action) { publishRoutines() }
+    return outcome
   }
 
   // Uma ação do treino, com a mesma gravação: o motor roda o controlador do treino e carimba o
@@ -149,6 +167,43 @@ import os
     pendingSave?.cancel()
     pendingSave = nil
     await write()
+    await routinePublish?.value
+  }
+
+  // As ações que mudam o id, o nome ou a ordem das rotinas, as que a lista da Siri guarda. Sem default: uma
+  // ação nova precisa dizer se muda a lista.
+  static func changesRoutineList(_ action: EngineAction) -> Bool {
+    switch action {
+    case .createRoutine, .renameRoutine, .duplicateRoutine, .moveRoutine, .deleteRoutine, .restoreRoutine, .loadStarterPlan:
+      true
+    case .setRoutineGlyph, .addExercises, .removeSlot, .moveSlot, .replaceSlot, .superset, .unsuperset, .updateSlot,
+         .setWeekDay, .setSetting, .toggleFavourite, .deleteWorkout:
+      false
+    }
+  }
+
+  // Grava a lista das rotinas para a Siri, depois da gravação anterior dela, e pede ao sistema que leia os
+  // parâmetros dos atalhos de novo. Só grava quando a lista mudou; na primeira vez, compara com o arquivo,
+  // e o sistema lê os parâmetros de novo mesmo sem mudança, porque a lista dele pode ser de outra versão do
+  // app. Um erro vai para o log, e a próxima ação que mudar as rotinas tenta de novo.
+  private func publishRoutines() {
+    guard let routineList else { return }
+    let previous = routinePublish
+    routinePublish = Task { [weak self] in
+      await previous?.value
+      guard let self else { return }
+      do {
+        let items = try await self.engine.routines().map { RoutineListItem(id: $0.id, name: $0.name) }
+        let first = self.publishedRoutines == nil
+        let known = self.publishedRoutines ?? routineList.read()
+        if items != known { try routineList.write(items) }
+        self.publishedRoutines = items
+        if first || items != known { HexGymShortcuts.updateAppShortcutParameters() }
+      } catch {
+        self.publishedRoutines = nil
+        Self.logger.error("não deu para gravar a lista das rotinas da Siri (\(String(describing: type(of: error)), privacy: .public)): \(String(describing: error), privacy: .private)")
+      }
+    }
   }
 
   // Um perform acabou, com a mudança já marcada para gravar; o último solta quem esperava.
@@ -206,7 +261,7 @@ import os
     }
     #endif
     let store = (try? DocumentStore.appGroupDirectory()).map { DocumentStore(directory: $0) }
-    return AppModel(engine: HexEngine(), store: store)
+    return AppModel(engine: HexEngine(), store: store, routineList: store == nil ? nil : RoutineList.appGroup())
   }
 
   // O erro vai para o log e para o state. O tipo do erro fica público no log; o detalhe, privado,
