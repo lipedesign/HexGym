@@ -129,6 +129,8 @@ import Testing
       Self.row("0294", name: "rosca bíceps com halteres", last: nil),
       // Um exercício que não existe neste aparelho vem com o id no lugar do nome.
       Self.row("de-outro-aparelho", name: "de-outro-aparelho", last: nil, next: #"{"w":null,"r":12,"sets":3,"kind":"hold"}"#),
+      // Uma prancha, só com tempo (os holds do openGym 1.4.6, que o FinishSummary não tem): fica de fora.
+      #"{"id":"0715","name":"prancha lateral","today":[],"last":null,"trend":null,"next":null,"holds":[{"sec":30,"w":0,"side":"L"}]}"#,
     ]
     let model = FinishModel(summary: try Self.summary(compare: "[" + compare.joined(separator: ",") + "]"), text: portuguese, language: language)
     let lines = model.exercises.map { [$0.name, $0.last, $0.next ?? "-"] }

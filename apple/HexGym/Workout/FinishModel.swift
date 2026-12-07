@@ -17,7 +17,9 @@
 // última vez: 60 kg × 8, 8, 8" (o setsLine de lá) e "Na próxima: 62,5 kg × 8 · mais carga" (o next do
 // finishCompare, com a palavra do kind: up, hold, down ou deload). Na primeira vez, no lugar do "Da última
 // vez", "Primeira vez", como a etiqueta de lá. Um exercício que não existe neste aparelho vem do motor com
-// o id no lugar do nome, e aqui vira "Exercício desconhecido".
+// o id no lugar do nome, e aqui vira "Exercício desconhecido". Desde o openGym 1.4.6, o finishCompare manda
+// também as séries com tempo (os holds); o FinishSummary do motor ainda não tem esses campos, e a linha de um
+// exercício só com tempo fica de fora do resumo até eles entrarem.
 //
 // Os números nunca se separam da unidade: o espaço entre eles não quebra.
 //
@@ -218,7 +220,9 @@ nonisolated struct FinishModel: Equatable, Sendable {
       return Record(id: "1rm-" + pr.id, estimate: true, text: text.bestEstimate(line), spoken: text.bestEstimate(spoken))
     }
     records = loads + estimates
-    exercises = summary.compare.map { row in
+    // Só as linhas com séries de repetições: a série com tempo (os holds do openGym 1.4.6) não está no
+    // FinishSummary do motor, e uma linha sem elas diria "Primeira vez" sem nada para comparar.
+    exercises = summary.compare.filter { !$0.today.isEmpty }.map { row in
       Exercise(id: row.id, name: exerciseName(row.id, row.name), known: Self.known(row.id, row.name),
                last: row.last.map { text.last(Self.setsLine($0, unit: unit, text: text)) } ?? text.firstTime,
                next: row.next.flatMap { Self.next($0, unit: unit, text: text) }.map(text.next))
