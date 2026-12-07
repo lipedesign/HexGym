@@ -181,7 +181,7 @@ extension HexEngine {
   // { status, code }. O state entra como os bytes que vieram do servidor.
   static func replyText(_ reply: EngineSyncReply) throws -> String {
     func fields(_ pairs: [(String, Any?)]) throws -> Data {
-      let present = Dictionary(uniqueKeysWithValues: pairs.compactMap { k, v in v.map { (k, $0) } })
+      let present = Dictionary(uniqueKeysWithValues: pairs.compactMap { pair in pair.1.map { (pair.0, $0) } })
       return try JSONSerialization.data(withJSONObject: present, options: [.sortedKeys])
     }
     var head: Data
