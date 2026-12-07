@@ -2076,6 +2076,16 @@
         }
       }
     },
+    "Opens the workout in HexGym: the one in progress, the routine you pick or today's." : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre o treino no HexGym: o que está em andamento, a rotina que você escolher ou o de hoje."
+          }
+        }
+      }
+    },
     "Or start with a starter plan" : {
       "localizations" : {
         "pt-BR" : {
@@ -2396,6 +2406,16 @@
         }
       }
     },
+    "Routine" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotina"
+          }
+        }
+      }
+    },
     "Routine deleted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2689,12 +2709,32 @@
         }
       }
     },
+    "Start ${routine}" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Começar ${routine}"
+          }
+        }
+      }
+    },
     "Start a 90 s rest" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Começar um descanso de 90 s"
+          }
+        }
+      }
+    },
+    "Start a routine" : {
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Começar uma rotina"
           }
         }
       }
