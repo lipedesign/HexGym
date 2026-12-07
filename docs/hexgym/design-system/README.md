@@ -30,7 +30,7 @@ No app do iPhone, a galeria do design system mostra as três camadas lado a lado
 
 ![As três camadas na galeria do iPhone, no Ultravioleta](imagens/simulador-camadas.png)
 
-No app do Watch, a galeria do design system abre pelo botão "Galeria" da tela de início. É uma lista, na ordem: as três camadas, uma embaixo da outra; o tema, com o seletor do próprio Watch e a prévia de alto contraste; e os componentes, um por seção. O tema escolhido no Watch fica no App Group, na chave `hexgym.theme`, como no iPhone; na fase 4, ele passa a vir do iPhone. A galeria do Watch em lista, nessa ordem, é uma escolha recomendada, com a delegação do Lipe de 03/11/2026.
+No app do Watch, a galeria do design system abre com o argumento de início `-HexGymGallery YES` (desde a fase 4, a tela de início do Watch é o Início do treino, sem o botão "Galeria"). É uma lista, na ordem: as três camadas, uma embaixo da outra; o tema, com o seletor do próprio Watch e a prévia de alto contraste; e os componentes, um por seção. O tema escolhido no Watch fica no App Group, na chave `hexgym.theme`, como no iPhone; na fase 4, ele passa a vir do iPhone. A galeria do Watch em lista, nessa ordem, é uma escolha recomendada, com a delegação do Lipe de 03/11/2026.
 
 ![As três camadas na galeria do Watch, no Ultravioleta: da Apple, como vem; da Apple, com a marca; e nossos](imagens/watch-camadas.png)
 

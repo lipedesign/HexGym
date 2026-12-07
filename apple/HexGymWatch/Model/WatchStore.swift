@@ -143,6 +143,7 @@ final class EmptyWatchAlerts: WatchAlerts {
   private(set) var rest: WatchRest? = nil
   // O 3, 2, 1 (a Task 6 desenha): quando começou, e a rotina que ele vai começar.
   private(set) var countdownStart: Date? = nil
+  private(set) var countdownSession: ReadySession? = nil
   private(set) var summary: WorkoutSummary? = nil
   // O iPhone ativado e ao alcance.
   private(set) var reachable = false
@@ -155,7 +156,6 @@ final class EmptyWatchAlerts: WatchAlerts {
   private let alerts: any WatchAlerts
   private let theme: ThemeModel?
 
-  @ObservationIgnored private var countdownSession: ReadySession?
   // A fila de eventos, gravada a cada mudança.
   @ObservationIgnored private var box: Outbox {
     didSet {

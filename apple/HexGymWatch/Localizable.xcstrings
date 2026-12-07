@@ -1,6 +1,28 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld exercises" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld exercícios"
+          }
+        }
+      }
+    },
+    "1 exercise" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 exercício"
+          }
+        }
+      }
+    },
     "Apple, as it comes" : {
       "localizations" : {
         "pt-BR" : {
@@ -17,6 +39,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Da Apple, com a marca"
+          }
+        }
+      }
+    },
+    "Build a routine in HexGym on your iPhone and it shows up here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monte uma rotina no HexGym do iPhone e ela aparece aqui."
           }
         }
       }
@@ -61,12 +94,12 @@
         }
       }
     },
-    "Gallery" : {
+    "Get ready" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Galeria"
+            "value" : "Prepare-se"
           }
         }
       }
@@ -111,6 +144,28 @@
         }
       }
     },
+    "No routines yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda sem rotinas"
+          }
+        }
+      }
+    },
+    "Nothing planned for today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada marcado para hoje"
+          }
+        }
+      }
+    },
     "On the watch the glow stays still. It goes out with Reduce Transparency and drops to half with high contrast." : {
       "localizations" : {
         "pt-BR" : {
@@ -131,12 +186,34 @@
         }
       }
     },
+    "Open HexGym on your iPhone to bring your routines over." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abra o HexGym no iPhone para trazer as suas rotinas."
+          }
+        }
+      }
+    },
     "Other scripts" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Outras escritas"
+          }
+        }
+      }
+    },
+    "Other workouts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outros treinos"
           }
         }
       }
@@ -221,6 +298,17 @@
         }
       }
     },
+    "Start" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Começar"
+          }
+        }
+      }
+    },
     "Start a 90 s rest" : {
       "localizations" : {
         "pt-BR" : {
@@ -291,12 +379,56 @@
         }
       }
     },
+    "Today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoje"
+          }
+        }
+      }
+    },
+    "Today: %1$@, %2$@. Start." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoje: %1$@, %2$@. Começar."
+          }
+        }
+      }
+    },
+    "Today: %@. Start." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoje: %@. Começar."
+          }
+        }
+      }
+    },
     "Workout inputs" : {
       "localizations" : {
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entradas do treino"
+          }
+        }
+      }
+    },
+    "Workouts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Treinos"
           }
         }
       }

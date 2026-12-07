@@ -1,6 +1,7 @@
-// O app do Apple Watch. Por enquanto, a tela provisória com a marca do HexDesign e o botão que abre a
-// galeria do design system no Watch (Task 11 do plano da fase 1); as telas do treino vêm nas Tasks 6 a
-// 9 do plano da fase 4. O Watch não roda JavaScript: nada de JavaScriptCore nem do HexEngine aqui.
+// O app do Apple Watch. A raiz é o WatchRootView (Task 6 do plano da fase 4, issue #247), que mostra o
+// Início, a contagem e as telas do treino; a galeria do design system no Watch (Task 11 do plano da
+// fase 1) abre só com o argumento de início -HexGymGallery YES, para os prints. O Watch não roda
+// JavaScript: nada de JavaScriptCore nem do HexEngine aqui.
 //
 // O treino no pulso é o WatchStore (Task 4 do plano da fase 4), no ambiente, ligado ao iPhone pelo
 // WatchSessionLink. Com -HexGymWatchFixture <nome>, só no build Debug, ele abre num estado preparado
@@ -27,7 +28,11 @@ struct HexGymWatchApp: App {
   var body: some Scene {
     WindowGroup {
       WatchThemedRoot(theme: theme) {
-        WatchHomeView()
+        if WatchGalleryLaunch.opensGallery {
+          NavigationStack { WatchGalleryView() }
+        } else {
+          WatchRootView()
+        }
       }
       .environment(store)
     }
@@ -97,33 +102,4 @@ private struct WatchAccentSwitch: View {
       .toggleStyle(.switch)
       .tint(Color(palette.accent))
   }
-}
-
-// A tela provisória do Watch: a marca e o botão principal compacto que abre a galeria.
-//
-// Escolha recomendada, com a delegação do Lipe de 03/11/2026: o botão "Galeria" embaixo da marca,
-// como no iPhone.
-private struct WatchHomeView: View {
-  @State private var path = NavigationPath(WatchGalleryLaunch.opensGallery ? [WatchRoute.gallery] : [])
-
-  var body: some View {
-    NavigationStack(path: $path) {
-      VStack(spacing: HexSpacing.m) {
-        HexWordmark(size: 30)
-        NavigationLink(value: WatchRoute.gallery) {
-          Text("Gallery")
-        }
-        .buttonStyle(.hexPrimary)
-      }
-      .padding(.horizontal, HexSpacing.xs)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .containerBackground(.clear, for: .navigation)
-      .navigationDestination(for: WatchRoute.self) { _ in WatchGalleryView() }
-    }
-  }
-}
-
-// Para onde a tela provisória leva.
-enum WatchRoute: Hashable {
-  case gallery
 }

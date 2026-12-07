@@ -32,7 +32,7 @@ Cada háptico é um `HexHaptic`, com uma versão para o iPhone e outra para o Wa
 
 | Háptico | iPhone | Watch | Onde toca |
 |---|---|---|---|
-| `increase` | `.selection` | `.increase` | o botão + das entradas do treino |
+| `increase` | `.selection` | `.increase` | o botão + das entradas do treino; no Watch, também cada número da contagem 3, 2, 1 antes do treino |
 | `decrease` | `.selection` | `.decrease` | o botão − das entradas do treino |
 | `setLogged` | `.success` | `.success` | a série registrada: toca ao marcar a série, pelo efeito `haptic` do motor, que o `WorkoutSession` do app publica (`haptic` e `hapticTick`) para a tela do treino tocar com `.sensoryFeedback` |
 | `record` | `.impact(weight: .heavy, intensity: 1)` | o mesmo | o carimbo de recorde, quando ele chega |

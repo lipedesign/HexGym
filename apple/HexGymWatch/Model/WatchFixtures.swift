@@ -23,6 +23,9 @@
 //   terminou          o Push em andamento, 25 minutos sem série
 // Nenhuma mídia de exercício: o resumo não leva clipe (seção 8.8).
 //
+// Os argumentos das telas, junto do -HexGymWatchFixture:
+//   -HexGymWatchCountdown YES   a contagem 3, 2, 1 do treino de hoje, parada no 2 (Task 6, issue #247)
+//
 // Este arquivo fica inteiro dentro do #if DEBUG (teste no project-format.test.mjs).
 
 #if DEBUG
@@ -44,6 +47,13 @@ enum WatchFixtures {
     defaults.string(forKey: "HexGymWatchFixture")
   }
 
+  // A contagem parada no 2 (-HexGymWatchCountdown YES), só com um estado preparado: ela começa 1,5 s
+  // antes da carga e fica nesse instante, sem começar o treino.
+  static var holdsCountdown: Bool {
+    requested() != nil && UserDefaults.standard.bool(forKey: "HexGymWatchCountdown")
+  }
+  static let countdownHeldAfter: TimeInterval = 1.5
+
   // O WatchStore no estado do nome, com as horas levadas para o now; nil para um nome que não existe.
   static func store(named name: String, now: Date = .now, theme: ThemeModel? = nil) -> WatchStore? {
     guard names.contains(name) else { return nil }
@@ -62,6 +72,9 @@ enum WatchFixtures {
       summary.hrMax = 151
       summary.calories = 310
       store.prepare(summary: summary)
+    }
+    if holdsCountdown, let today = store.state.ready?.today {
+      store.start(today, now: now.addingTimeInterval(-countdownHeldAfter))
     }
     return store
   }

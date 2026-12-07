@@ -442,6 +442,6 @@ NavigationStack(path: $caminho) {
 
 **Testes:** `theZoomStepsAsideForReduceMotion` e `theWorkoutScreenAppearsStillWithReduceMotion`.
 
-**No Watch:** não há o zoom. No Watch, a navegação é a da Apple, empurrando a tela da direita, como da tela de início para a galeria; a tela do treino do Watch é da fase 3, e a galeria do Watch não mostra a transição.
+**No Watch:** não há o zoom. No Watch, a navegação é a da Apple, empurrando a tela da direita; a tela do treino do Watch é da fase 3, e a galeria do Watch não mostra a transição.
 
 **Print:** o print está no começo desta parte; o vídeo da galeria, com a troca de tema e o zoom, está em [prints/64](../prints/64/video.mp4). Até a fase 3, ela aparece na galeria.
