@@ -25,40 +25,50 @@ struct FinishSummaryView: View {
 
   var body: some View {
     let inline = typeSize.isAccessibilitySize
-    ScrollView {
-      VStack(alignment: .leading, spacing: HexSpacing.l) {
-        VStack(alignment: .leading, spacing: HexSpacing.xs) {
-          Text(verbatim: model.title)
-            .hexFont(.title)
-            .foregroundStyle(Color.white)
-            .modifier(WholeWords(model.title))
-            .accessibilityAddTraits(.isHeader)
-          if !model.name.isEmpty {
-            Text(verbatim: model.name)
-              .hexFont(.headline)
-              .foregroundStyle(.secondary)
-              .modifier(WholeWords(model.name))
-          }
-        }
-        FinishStats(stats: model.stats)
-        if !model.records.isEmpty {
-          RecordsCard(model: model)
-        }
-        if !model.exercises.isEmpty {
-          VStack(alignment: .leading, spacing: HexSpacing.s) {
-            ForEach(model.exercises) { exercise in
-              FinishExerciseCard(exercise: exercise)
+    ScrollViewReader { proxy in
+      ScrollView {
+        VStack(alignment: .leading, spacing: HexSpacing.l) {
+          VStack(alignment: .leading, spacing: HexSpacing.xs) {
+            Text(verbatim: model.title)
+              .hexFont(.title)
+              .foregroundStyle(Color.white)
+              .modifier(WholeWords(model.title))
+              .accessibilityAddTraits(.isHeader)
+            if !model.name.isEmpty {
+              Text(verbatim: model.name)
+                .hexFont(.headline)
+                .foregroundStyle(.secondary)
+                .modifier(WholeWords(model.name))
             }
           }
+          FinishStats(stats: model.stats)
+          if !model.records.isEmpty {
+            RecordsCard(model: model)
+              .id(FinishLaunch.Anchor.records)
+          }
+          if !model.exercises.isEmpty {
+            VStack(alignment: .leading, spacing: HexSpacing.s) {
+              ForEach(model.exercises) { exercise in
+                FinishExerciseCard(exercise: exercise)
+              }
+            }
+          }
+          if inline {
+            DoneButton(label: model.done, action: done)
+          }
         }
-        if inline {
-          DoneButton(label: model.done, action: done)
-        }
+        .padding(.horizontal, HexSpacing.m)
+        .padding(.top, HexSpacing.l)
+        .padding(.bottom, HexSpacing.xl)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        Color.clear.frame(height: 1).id(FinishLaunch.Anchor.end)
       }
-      .padding(.horizontal, HexSpacing.m)
-      .padding(.top, HexSpacing.l)
-      .padding(.bottom, HexSpacing.xl)
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .task {
+        // Só para os prints em AX5: o resumo rolado até os recordes ou até o fim (FinishLaunch).
+        guard let anchor = FinishLaunch.scroll() else { return }
+        try? await Task.sleep(for: .milliseconds(400))
+        proxy.scrollTo(anchor, anchor: anchor == .end ? .bottom : .top)
+      }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       if !inline {
@@ -205,6 +215,7 @@ private struct FinishExerciseCard: View {
 // argumento não termina o treino de ninguém. Com um documento preparado com treino em andamento:
 //   -HexGymFinish YES        termina o treino na hora, sem perguntar, e abre o resumo (o print do resumo)
 //   -HexGymFinish pergunta   abre a tela do treino com a pergunta do "Terminar" (o print do alerta)
+//   -HexGymFinishScroll recordes|fim   com o resumo, rolado até os recordes ou até o fim (os prints em AX5)
 // e, com -HexGymWorkoutDemo fim, o roteiro do vídeo do PR: a última série, o "Terminar", o resumo e o
 // "Pronto", de volta ao Início (WorkoutLauncher.runFinishDemo).
 enum FinishLaunch {
@@ -217,6 +228,18 @@ enum FinishLaunch {
     case "pergunta": .question
     default: nil
     }
+    #else
+    nil
+    #endif
+  }
+
+  // Com -HexGymFinishScroll recordes ou fim junto, o resumo abre rolado até o cartão dos recordes ou até
+  // o fim, para os prints em AX5.
+  enum Anchor: String { case records = "recordes", end = "fim" }
+
+  static func scroll(_ defaults: UserDefaults = .standard) -> Anchor? {
+    #if DEBUG
+    defaults.string(forKey: "HexGymFinishScroll").flatMap(Anchor.init(rawValue:))
     #else
     nil
     #endif
