@@ -15,8 +15,9 @@
 // O tempo conta num TimelineView de 1 s a partir do começo, sem ler o motor a cada tique (seção 8.13). O
 // háptico de cada efeito do motor (o setLogged, ao marcar a série) toca pelo hapticTick do WorkoutSession.
 //
-// Até a Task 11, o "Terminar" só fecha a tela, como o "Minimizar"; o painel do descanso (Task 9) entra no
-// lugar do CurrentSetPanel, e os menus de mudar o treino (Task 10) entram nos cartões e na barra.
+// Até a Task 11, o "Terminar" só fecha a tela, como o "Minimizar"; o painel do descanso (RestPanel, Task 9)
+// entra no lugar do CurrentSetPanel enquanto há descanso, e os menus de mudar o treino (Task 10) entram nos
+// cartões e na barra.
 //
 // A regra da #71 vale aqui: no cartão de vidro, o texto vai só em branco; a cor do tema fica nas marcas que
 // não são texto (a série atual, o superset), no "Superset A" sobre o fundo da tela e nas entradas e no
@@ -113,6 +114,26 @@ struct WorkoutZoomSource: ViewModifier {
     }
   }
 
+  private func runRestDemo(_ screen: WorkoutScreen) async {
+    if !isPresented { open(from: .home, reduceMotion: true) }
+    do {
+      // Num superset, o descanso só vem no fim da volta: registra até ele começar, no máximo três séries.
+      for _ in 0..<3 where screen.rest == nil {
+        try await Task.sleep(for: .seconds(1.5))
+        await screen.log().value
+      }
+      try await Task.sleep(for: .seconds(2.5))
+      await screen.adjustRest(by: 15).value
+      try await Task.sleep(for: .seconds(2.5))
+      await screen.adjustRest(by: -15).value
+      // O fim do descanso e um tempo com o "Descanso acabou" na tela.
+      if let rest = screen.rest { try await Task.sleep(for: .seconds(max(0, rest.endsAt.timeIntervalSinceNow) + 2)) }
+      await screen.skipRest().value
+    } catch {
+      return
+    }
+  }
+
   // Com -HexGymWorkout YES, a tela abre uma vez, sem animação, quando o treino em andamento chega.
   func openOnLaunch() {
     guard WorkoutLaunch.opensWorkout(), !openedOnLaunch, session.workout != nil else { return }
@@ -123,9 +144,20 @@ struct WorkoutZoomSource: ViewModifier {
   // Com -HexGymWorkoutDemo inicio, o roteiro do vídeo do PR, como o -HexGymDemo da galeria: do Início, a tela
   // abre pelo zoom do "Continuar treino", registra a série do painel e fecha pelo zoom de volta. Com o
   // Reduzir Movimento, a tela aparece e some sem se mover.
+  //
+  // Com -HexGymWorkoutDemo descanso (Task 9), o roteiro do vídeo do descanso, com a tela já aberta (ou aberta
+  // aqui, sem zoom): registra as séries do painel até o descanso começar; "+15 s"; "−15 s"; espera o fim, com o
+  // "Descanso acabou"; e o "Próxima série". Com -HexGymRestSeconds 8 junto, o vídeo cabe em 15 s.
   func runDemo(_ screen: WorkoutScreen, reduceMotion: Bool) async {
-    guard WorkoutLaunch.demo() == "inicio", !ranDemo, session.workout != nil else { return }
-    ranDemo = true
+    guard !ranDemo, session.workout != nil else { return }
+    switch WorkoutLaunch.demo() {
+    case "inicio": ranDemo = true
+    case "descanso":
+      ranDemo = true
+      await runRestDemo(screen)
+      return
+    default: return
+    }
     do {
       try await Task.sleep(for: .seconds(2.5))
       open(from: .home, reduceMotion: reduceMotion)
@@ -182,7 +214,7 @@ struct WorkoutView: View {
         VStack(alignment: .leading, spacing: HexSpacing.l) {
           WorkoutHeader(model: model)
           if inline {
-            CurrentSetPanel(model: model, screen: screen, fixed: false)
+            panel(model, fixed: false)
               .id(Self.inlinePanel)
           }
           VStack(alignment: .leading, spacing: HexSpacing.s) {
@@ -199,7 +231,7 @@ struct WorkoutView: View {
       .scrollEdgeEffectStyle(.hard, for: .top)
       .safeAreaInset(edge: .bottom, spacing: 0) {
         if !inline {
-          CurrentSetPanel(model: model, screen: screen, fixed: true)
+          panel(model, fixed: true)
         }
       }
       .onAppear { opening(proxy, model) }
@@ -213,6 +245,25 @@ struct WorkoutView: View {
 
   // O id do painel na lista, nos tamanhos de acessibilidade.
   private static let inlinePanel = "painel"
+
+  // O painel de baixo: o do descanso, enquanto há um, e o da série atual no resto. A troca entra e sai
+  // pela borda de baixo com o change do HexDesign; com Reduzir Movimento, só a opacidade muda, sem mover.
+  @ViewBuilder private func panel(_ model: WorkoutScreenModel, fixed: Bool) -> some View {
+    Group {
+      if let rest = screen.rest {
+        RestPanel(rest: rest, screen: screen, fixed: fixed)
+          .transition(panelTransition)
+      } else {
+        CurrentSetPanel(model: model, screen: screen, fixed: fixed)
+          .transition(panelTransition)
+      }
+    }
+    .animation(HexMotion.change.animation(reduceMotion: reduceMotion), value: screen.rest == nil)
+  }
+
+  private var panelTransition: AnyTransition {
+    reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+  }
 
   // Onde a tela abre: na série do painel; ou, pelos argumentos dos prints (WorkoutLaunch), no topo, no
   // fim de um exercício ou no fim do painel da lista. Os argumentos valem também nos tamanhos de

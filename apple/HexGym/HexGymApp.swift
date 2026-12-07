@@ -16,7 +16,8 @@ import WidgetKit
 
 @main
 struct HexGymApp: App {
-  @State private var model = AppModel.live()
+  // O aviso do fim do descanso de verdade, sobre o UNUserNotificationCenter (Task 9 do plano da fase 3).
+  @State private var model = AppModel.live(alerts: SystemRestAlerts())
   @State private var theme = ThemeModel(store: .appGroupStore())
   @Environment(\.scenePhase) private var scenePhase
 

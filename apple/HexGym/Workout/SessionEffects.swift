@@ -3,8 +3,8 @@
 //   - haptic: o háptico da tabela do HexDesign (o setLogged, ao marcar a série), que o WorkoutSession
 //     publica para as telas tocarem;
 //   - rest.started: o aviso do descanso, agendado no endsAt, com o título pelo kind (Descanso acabou,
-//     ou Trocar de lado na pausa de trocar de lado). O corpo fica vazio até a Task 9, que escreve o
-//     texto do aviso;
+//     ou Trocar de lado na pausa de trocar de lado) e o corpo com a série que vem depois ("Agora: Supino
+//     com barra, série 2 de 3."), da Task 9 (RestPanelModel);
 //   - rest.cleared: o aviso cancelado;
 //   - activity.start, activity.update e activity.end: a Live Activity, com o liveActivity() lido
 //     depois da ação (o de verdade é da Task 13; até lá, o SilentWorkoutActivity);
@@ -34,6 +34,14 @@ nonisolated struct SilentWorkoutActivity: WorkoutActivityControlling {
 @MainActor struct SessionEffects {
   let alerts: any RestAlerts
   let activity: any WorkoutActivityControlling
+  // Os textos do aviso, no idioma da tela.
+  let text: RestText
+
+  init(alerts: any RestAlerts, activity: any WorkoutActivityControlling, text: RestText = RestText(locale: .current)) {
+    self.alerts = alerts
+    self.activity = activity
+    self.text = text
+  }
 
   // Os efeitos, um por um. O workout é o treino lido depois da ação (o id e o começo da Live
   // Activity), o live lê o modelo da Live Activity, uma vez só e só quando um efeito pede, e o play
@@ -52,7 +60,7 @@ nonisolated struct SilentWorkoutActivity: WorkoutActivityControlling {
       case .haptic(let kind):
         if let haptic = Self.haptic(kind) { play(haptic) }
       case .restStarted(let endsAt, _, let kind):
-        await alerts.schedule(at: endsAt, title: Self.alertTitle(kind: kind), body: "")
+        await alerts.schedule(at: endsAt, title: alertTitle(kind: kind), body: alertBody(workout))
       case .restCleared:
         await alerts.cancel()
       case .activityStart:
@@ -72,7 +80,7 @@ nonisolated struct SilentWorkoutActivity: WorkoutActivityControlling {
   // O aviso ao abrir o app: agenda o resto do descanso que ainda conta; sem ele, cancela.
   func resume(_ workout: ActiveWorkout?, now: Date) async {
     if let rest = workout?.rest, rest.endsAt > now {
-      await alerts.schedule(at: rest.endsAt, title: Self.alertTitle(kind: rest.kind), body: "")
+      await alerts.schedule(at: rest.endsAt, title: alertTitle(kind: rest.kind), body: alertBody(workout))
     } else {
       await alerts.cancel()
     }
@@ -91,9 +99,15 @@ nonisolated struct SilentWorkoutActivity: WorkoutActivityControlling {
     }
   }
 
-  // O título do aviso pelo kind do descanso, como o store/useUI.js:30 do openGym. A Task 9 põe as duas
-  // frases no catálogo do app, com o corpo.
-  static func alertTitle(kind: String) -> String {
-    kind == "switch" ? String(localized: "Switch sides") : String(localized: "Rest's over")
+  // O título do aviso pelo kind do descanso, como o store/useUI.js:30 do openGym: "Trocar de lado" ou
+  // "Descanso acabou", do catálogo do app.
+  func alertTitle(kind: String) -> String {
+    RestPanelModel.alertTitle(kind: kind, text: text)
+  }
+
+  // O corpo do aviso: a série que vem depois do descanso, a next do treino lido depois da ação (a mesma do
+  // cur da Live Activity), ou vazio sem série por fazer.
+  func alertBody(_ workout: ActiveWorkout?) -> String {
+    RestPanelModel.alertBody(workout.flatMap { RestPanelModel.upNext($0, ref: nil, text: text) })
   }
 }
