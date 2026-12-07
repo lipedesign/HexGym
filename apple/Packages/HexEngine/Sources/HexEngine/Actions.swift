@@ -83,9 +83,11 @@ public struct SlotFields: Codable, Equatable, Sendable {
 // Um ajuste do documento. O tema, a cor e o idioma não estão aqui de propósito: o HexGym nunca grava
 // os três (seção 8.12 e escolha 4 do plano). O weighIn (pesar antes do treino) e o bwDaily (o valor do
 // dia com várias pesagens: "first", "avg" ou "last") são da Task 1 da frente B da fase 5; trocar o
-// bwDaily refaz o valor de cada dia.
+// bwDaily refaz o valor de cada dia. O measureUnit (a unidade das medidas de comprimento: "cm", "in", ou
+// nil para seguir o kg ou lb do peso) é da Task 2 e não converte nada guardado.
 public enum SettingChange: Encodable, Equatable, Sendable {
   case unit(String), body(String), weekStart(Int), restSec(Int), effort(String), weighIn(Bool), bwDaily(String)
+  case measureUnit(String?)
 
   // A chave do documento e o valor, como o settings.set do actions.js recebe.
   var key: String {
@@ -97,6 +99,7 @@ public enum SettingChange: Encodable, Equatable, Sendable {
     case .effort: "effort"
     case .weighIn: "weighIn"
     case .bwDaily: "bwDaily"
+    case .measureUnit: "measureUnit"
     }
   }
 
@@ -105,6 +108,7 @@ public enum SettingChange: Encodable, Equatable, Sendable {
     case .unit(let v), .body(let v), .effort(let v), .bwDaily(let v): .string(v)
     case .weekStart(let v), .restSec(let v): .number(Double(v))
     case .weighIn(let v): .bool(v)
+    case .measureUnit(let v): v.map(JSONValue.string) ?? .null
     }
   }
 
@@ -157,11 +161,30 @@ public enum EngineAction: Encodable, Sendable {
   // O peso do corpo do treino em andamento, o que a pessoa digitou na folha antes do treino, ou nil
   // com "Pular". Sem treino em andamento, volta como o TypeError do motor.
   case setWorkoutBw(Double?)
+  // As medidas (Task 2 da frente B da fase 5, measure.js e actions.js). Salvar a medição do dia local
+  // ("2026-12-07", até hoje): sem from, uma medição nova; com from, a edição da medição daquele dia,
+  // que pode mudar a data. Uma data que já tem outra medição volta como o TypeError do motor, com o
+  // texto do openGym. Os valores vêm na unidade de mostrar de cada medida, pela chave ("waist",
+  // "other:<id>", "bpSys"); nil tira o campo, e a chave que não veio fica como estava. A nota nil tira a
+  // nota.
+  case saveMeasurement(day: String, from: String?, values: [String: Double?], note: String?)
+  case deleteMeasurement(day: String)
+  // Liga ou desliga uma medida do openGym, a pressão arterial inteira ("pair:bp", as três chaves do
+  // par) ou um campo próprio ("other:<id>").
+  case setMeasurementField(key: String, enabled: Bool)
+  // Os campos próprios, com o id que o app gera e a unidade ("cm", "in", "%", "kg", "lb" ou "none"). Um
+  // nome vazio, de mais de 60 letras ou repetido volta como o TypeError do motor. Com valores gravados,
+  // a unidade só troca dentro do mesmo tipo. Apagar tira o campo e os valores dele.
+  case addCustomMeasurement(id: String, name: String, unit: String)
+  case renameCustomMeasurement(id: String, name: String)
+  case setCustomMeasurementUnit(id: String, unit: String)
+  case deleteCustomMeasurement(id: String)
 
   private enum Keys: String, CodingKey {
     case type, name, id, glyph, from, to, snapshot, routineId, exerciseIds, at, index, exerciseId, fields, day, routineIds, planId
     case key, value
     case d, w, undo, targetW, rateGoal, bw
+    case values, note, enabled, unit
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -225,6 +248,21 @@ public enum EngineAction: Encodable, Sendable {
       try type("rateGoal.set"); try c.encode(goal, forKey: .rateGoal)
     case .setWorkoutBw(let weight):
       try type("workoutBw.set"); try c.encode(weight, forKey: .bw)
+    case .saveMeasurement(let day, let from, let values, let note):
+      try type("measurement.save"); try c.encode(day, forKey: .d); try c.encode(from, forKey: .from)
+      try c.encode(values.mapValues { $0.map(JSONValue.number) ?? .null }, forKey: .values); try c.encode(note, forKey: .note)
+    case .deleteMeasurement(let day):
+      try type("measurement.delete"); try c.encode(day, forKey: .d)
+    case .setMeasurementField(let key, let enabled):
+      try type("measurementField.set"); try c.encode(key, forKey: .key); try c.encode(enabled, forKey: .enabled)
+    case .addCustomMeasurement(let id, let name, let unit):
+      try type("customMeasurement.add"); try c.encode(id, forKey: .id); try c.encode(name, forKey: .name); try c.encode(unit, forKey: .unit)
+    case .renameCustomMeasurement(let id, let name):
+      try type("customMeasurement.rename"); try c.encode(id, forKey: .id); try c.encode(name, forKey: .name)
+    case .setCustomMeasurementUnit(let id, let unit):
+      try type("customMeasurement.setUnit"); try c.encode(id, forKey: .id); try c.encode(unit, forKey: .unit)
+    case .deleteCustomMeasurement(let id):
+      try type("customMeasurement.delete"); try c.encode(id, forKey: .id)
     }
   }
 
@@ -293,11 +331,14 @@ public struct WeekPlan: Codable, Equatable, Sendable {
 
 // Os ajustes do documento. O weighIn e o bwDaily são opcionais, para um JSON de antes deles decodificar
 // igual; o motor sempre manda os dois, e sem eles valem os padrões do openGym (o DEF): pesar antes do
-// treino ligado (asksWeighIn) e o valor do dia pela primeira pesagem (dailyMode).
+// treino ligado (asksWeighIn) e o valor do dia pela primeira pesagem (dailyMode). O measureUnit (Task 2
+// da frente B) é a unidade das medidas de comprimento, "cm" ou "in", e nil segue o kg ou lb do peso,
+// como o null do DEF.
 public struct DocumentSettings: Codable, Equatable, Sendable {
   public let unit: String, body: String, weekStart: Int, restSec: Int, effort: String?
   public var weighIn: Bool? = nil
   public var bwDaily: String? = nil
+  public var measureUnit: String? = nil
 
   public var asksWeighIn: Bool { weighIn ?? true }
   public var dailyMode: String { bwDaily ?? "first" }

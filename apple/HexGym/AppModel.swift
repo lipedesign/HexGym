@@ -179,7 +179,9 @@ import os
       true
     case .setRoutineGlyph, .addExercises, .removeSlot, .moveSlot, .replaceSlot, .superset, .unsuperset, .updateSlot,
          .setWeekDay, .setSetting, .toggleFavourite, .deleteWorkout,
-         .addWeighIn, .editWeighIn, .removeWeighIn, .restoreWeighIn, .setWeightGoal, .setRateGoal, .setWorkoutBw:
+         .addWeighIn, .editWeighIn, .removeWeighIn, .restoreWeighIn, .setWeightGoal, .setRateGoal, .setWorkoutBw,
+         .saveMeasurement, .deleteMeasurement, .setMeasurementField, .addCustomMeasurement, .renameCustomMeasurement,
+         .setCustomMeasurementUnit, .deleteCustomMeasurement:
       false
     }
   }

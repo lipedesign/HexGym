@@ -48,8 +48,8 @@ const PPL = [
 ]
 
 export async function buildCases(load) {
-  const [stateCore, format, sessionMerge, finish, history, syncMerge, onerm, controller, weighIns] = await Promise.all(
-    ['state-core', 'format', 'session-merge', 'finish-workout', 'history', 'sync-merge', 'onerm', 'session-controller', 'weigh-ins'].map(m => load(`${LIB}${m}.js`)))
+  const [stateCore, format, sessionMerge, finish, history, syncMerge, onerm, controller, weighIns, measurements] = await Promise.all(
+    ['state-core', 'format', 'session-merge', 'finish-workout', 'history', 'sync-merge', 'onerm', 'session-controller', 'weigh-ins', 'measurements'].map(m => load(`${LIB}${m}.js`)))
   const { freshState, clone } = stateCore
   const { isoOf } = format
   const S = { ...freshState('en'), routines: [ROUTINE] }
@@ -170,6 +170,16 @@ export async function buildCases(load) {
     { d: isoOf(new Date(2026, 9, 26, 12)), w: 80.4, t: instant([2026, 10, 26, 0, 30]) },
   ]
   for (const ws of [0, 1]) add(`semanas das pesagens em volta da volta do horário de verão, começando ${ws ? 'na segunda' : 'no domingo'}`, 'bodyweight.js', 'weeklyWeights', [log, ws])
+
+  // As medidas de 30 dias (Task 2 do plano da frente B da fase 5, Foco da revisão 2): a série da
+  // cintura, contada às 23:50 da segunda depois da volta do horário de verão em Zurique, com as medições
+  // no meio-dia local de cada dia. O primeiro dia fica um dia antes do corte de 30 dias, o segundo é o
+  // da ida do horário de verão em Auckland, e os outros, os dias da volta em Zurique. O perfil em kg
+  // com as medidas em in converte cada valor guardado em cm.
+  const measured = [[2026, 9, 26, 80.5], [2026, 9, 27, 80.2], [2026, 10, 25, 79.4], [2026, 10, 26, 79.1]]
+    .map(([y, m, d, waist]) => measurements.normalizeMeasurementEntry({ d: isoOf(new Date(y, m - 1, d, 12)), t: instant([y, m, d, 8, 0]), waist }))
+  add('série de 30 dias da cintura em volta das trocas de horário, em in', 'measurements.js', 'measurementSeries',
+    [{ unit: 'kg', measureUnit: 'in', measurements: measured, customMeasurements: [] }, 'waist', 30, instant([2026, 10, 26, 23, 50])])
 
   return cases
 }
