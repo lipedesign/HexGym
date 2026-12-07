@@ -175,11 +175,14 @@ import Testing
     let accentFields = draft.setNote(decomposed)
     let accents = try #require(accentFields?.note)
     #expect(accents.utf16.count == 500 && accents.count == 250)
-    // O motor aceita a nota cortada e recusa a inteira, com o TypeError do NOTE_MAX.
+    // O motor aceita a nota cortada. Desde o openGym 1.4.5 o NOTE_MAX do motor é 2000, acima dos 500 do
+    // editor, e ele recusa, com o TypeError, uma nota de mais de 2000 unidades.
     _ = try await engine.apply(.updateSlot(routineID: id, index: 0, fields: SlotFields(note: accents)))
     #expect(try await engine.routines().first?.slots.first?.note == accents)
+    let tooLong = String(repeating: "e\u{301}", count: 1001)
+    #expect(tooLong.utf16.count == 2002)
     await #expect(throws: EngineError.self) {
-      _ = try await engine.apply(.updateSlot(routineID: id, index: 0, fields: SlotFields(note: decomposed)))
+      _ = try await engine.apply(.updateSlot(routineID: id, index: 0, fields: SlotFields(note: tooLong)))
     }
   }
 

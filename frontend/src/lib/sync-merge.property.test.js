@@ -12,6 +12,11 @@
  *
  * The copies are made the way the store makes them (useStore update: a mutation, then
  * stampChange), from one common base, on clocks that never tie.
+ *
+ * One known limit (HexGym #176): an entry deleted on one copy and edited on two others, before
+ * and after the delete in different fields, comes back with or without the earlier edit depending
+ * on the order. The generated histories never reach it (their edits share one field); the fixed
+ * tests under "a known limit" pin what each order gives today.
  */
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
@@ -105,6 +110,89 @@ describe('merging copies of one account', () => {
       expect(view(merge(A, merge(B, C)))).toEqual(left)
       expect(view(merge(merge(C, A), B))).toEqual(left)
     }), RUNS)
+  })
+
+  // Found by CI (seed 159381305): one copy deletes w0, one edits it before that, one "edits" it
+  // after without changing anything. The empty save re-stamped w0, so it outlived the delete, but
+  // with the first copy's sets or the base's depending on which two copies met first.
+  it('a save that changed nothing does not bring a deleted workout back with someone else\'s edit', () => {
+    const ops = [
+      [{ k: 'weigh', d: '2026-10-01', w: 60 }, { k: 'del', pick: 0 }],
+      [{ k: 'fix', pick: 0, w: 20 }],
+      [{ k: 'routine', sets: 1 }, { k: 'fix', pick: 0, w: 60 }],
+    ]
+    const [A, B, C] = ops.map((o, i) => play(base(), o, i, []))
+    const left = view(merge(merge(A, B), C))
+    expect(view(merge(A, merge(B, C)))).toEqual(left)
+    expect(view(merge(merge(C, A), B))).toEqual(left)
+    expect(left.workouts.find(w => w.id === 'w0')).toBeUndefined()
+  })
+
+  // HexGym #159 (seed 1184131091, after 94 cases): the same empty save, reached another way. A
+  // deletes w0 at 100060, B sets its first set to 174 at 100041 and then "sets" it to 174 again at
+  // 100071, C adds a set at 100052. The second save re-stamped w0 past the delete, and w0 came back
+  // with C's sets in two orders and with B's in the third. Now that save is no edit: both versions
+  // are older than the delete, and w0 stays deleted whichever two copies meet first.
+  it('a second save of the same weight does not outlive a delete either (#159)', () => {
+    const ops = [
+      [{ k: 'routine', sets: 1 }, { k: 'del', pick: 0 }],
+      [{ k: 'fix', pick: 0, w: 174 }, { k: 'fix', pick: 0, w: 174 }],
+      [{ k: 'set', pick: 0, w: 20, r: 1 }],
+    ]
+    const [A, B, C] = ops.map((o, i) => play(base(), o, i, []))
+    for (const M of [merge(merge(A, B), C), merge(A, merge(B, C)), merge(merge(C, A), B)]) {
+      expect(view(M).workouts.find(w => w.id === 'w0')).toBeUndefined()
+      expect(M.deleted.workouts.w0).toBe(100060)
+    }
+  })
+
+  // A known limit, kept on purpose until HexGym #176 decides it. An entry merged field by field
+  // (a workout, a routine) that one copy deletes, one copy edited before the delete and another
+  // copy edited after it, in a different field, comes back because of the later edit (an edit made
+  // after a delete keeps the entry), but the earlier edit is in it or not depending on which two
+  // copies meet first: the delete drops the earlier version, fields and all, when it meets that one
+  // first, while the two versions merged first keep the earlier field and the delete can no longer
+  // take it out. No rule over the document as it is gives one answer in every order. Every copy
+  // still ends up the same once the copies meet (the server's, with a server); only what it holds
+  // depends on the order. These tests pin what each order gives today, so a change shows up here.
+  // The generated property above cannot reach this: its edits all touch the same field.
+  describe('a known limit: deleted on one copy, edited on two others in different fields', () => {
+    // One change on a copy, the way useStore update makes it: a mutation, then stampChange.
+    const change = (S, wall, fn) => { const next = clone(S); fn(next); next._ts = stampChange(S, next, wall); return next }
+    const orders = (A, B, C) => ({ 'AB.C': merge(merge(A, B), C), 'A.BC': merge(A, merge(B, C)), 'CA.B': merge(merge(C, A), B) })
+
+    it('a workout: the watch\'s set before the delete, the iPad\'s note after it', () => {
+      const S0 = base()
+      // The phone deletes w0 at 100060 (a first change moves its clock there).
+      const A = change(change(S0, 100030, s => { s.restSec = 120 }), 100060, s => { s.workouts = s.workouts.filter(w => w.id !== 'w0') })
+      // The iPad, offline, writes a note on w0 at 100071, after the delete it never saw.
+      const B = change(S0, 100071, s => { const w = s.workouts[0]; w.note = 'felt heavy'; stampWorkout(w, 100071) })
+      // The watch, offline, adds a set to w0 at 100052, before the delete it never saw.
+      const C = change(S0, 100052, s => { const w = s.workouts[0]; w.entries[0].sets.push({ w: 20, r: 1 }); stampWorkout(w, 100052) })
+      const got = Object.fromEntries(Object.entries(orders(A, B, C)).map(([k, M]) => {
+        const w = M.workouts.find(x => x.id === 'w0')
+        return [k, w && { sets: w.entries[0].sets, note: w.note }]
+      }))
+      const withSet = { sets: [{ w: 60, r: 5 }, { w: 20, r: 1 }], note: 'felt heavy' }
+      expect(got).toEqual({
+        'AB.C': withSet,                                                  // B kept w0, then C's sets won by their stamp
+        'A.BC': withSet,                                                  // B and C merged first, the delete came too late
+        'CA.B': { sets: [{ w: 60, r: 5 }], note: 'felt heavy' },          // the delete dropped C's version, B's came back alone
+      })
+    })
+
+    it('a routine: its sets changed before the delete, its name after it', () => {
+      const S0 = base()
+      const A = change(change(S0, 100030, s => { s.restSec = 120 }), 100060, s => { s.routines = s.routines.filter(r => r.id !== 'r0') })
+      const B = change(S0, 100071, s => { s.routines[0].name = 'Push A' })
+      const C = change(S0, 100052, s => { s.routines[0].ex[0].sets = 5 })
+      const got = Object.fromEntries(Object.entries(orders(A, B, C)).map(([k, M]) => [k, view(M).routines]))
+      expect(got).toEqual({
+        'AB.C': [{ id: 'r0', name: 'Push A', ex: [{ id: 'bench', sets: 5 }] }],
+        'A.BC': [{ id: 'r0', name: 'Push A', ex: [{ id: 'bench', sets: 5 }] }],
+        'CA.B': [{ id: 'r0', name: 'Push A', ex: [{ id: 'bench', sets: 3 }] }],
+      })
+    })
   })
 
   it('nothing logged anywhere is lost unless it was deleted after its last edit', () => {

@@ -6,10 +6,13 @@
 import { RTL_LANGS } from './i18n-core.js'
 import { DEFAULT_TEMPLATE_ID } from './structuralBalanceTemplates.js'
 import { WC_DEFAULT } from './workout-controls.js'
-import { sanitizeAccent } from './accent.js'
+import { sanitizeAccent, NEW_ACCENT } from './accent.js'
 
 export const DEF = {
   unit: 'kg', restSec: 90, restPauseSec: 15, sound: true, soundOnSilent: false, vibrateOnSilent: false, timerFlash: false, timedSetOvertime: false, keepAwake: true, lang: 'en',
+  // accent: the old iOS green on purpose. A loaded copy that never picked one (saved before accents,
+  // a server document, a backup) keeps the green it always had; a new profile starts on the
+  // brand's green instead (freshState, lib/accent.js NEW_ACCENT).
   theme: 'dark', accent: 'lime', body: 'male', targetW: null,
   // The weekly-rate corridor on the body-weight card (#759, lib/bodyweight.js rateCorridor).
   rateGoal: null,
@@ -17,9 +20,15 @@ export const DEF = {
   // A note per day off (#261): { [iso]: { tag, text, _ts } } (lib/day-notes.js). A noted day is
   // excused from the missed-day nudge; each day merges on its own stamp (lib/sync-merge.js).
   dayNotes: {},
+  // The daily-form check-in before a workout (v1.4.5): { [iso]: { sleep, energy, sore, stress, lighter, _ts } }
+  // (lib/daily-form.js), merged per day like dayNotes. `dailyForm` is its switch: undefined until
+  // asked once, then true or false.
+  dayForm: {},
   // Body measurements (#82, #699): one check-in per day; canonical cm, kg or % according to
   // the field's unit (lib/measurements.js); merged like weigh-ins (lib/sync-merge.js).
   measurements: [], measurementEnabled: null, customMeasurements: [],
+  // Lengths in 'cm' or 'in' (#932), whatever the weight unit; null goes with it (lb → in).
+  measureUnit: null,
   queue: null,   // a planner's floating week (lib/queue.js) — via the API, or by this rotation feature (below)
   // The in-app rotation's reusable definition — { id, sequence, label } (lib/rotation.js). Never
   // a live queue: it only ever feeds `queue`, and `queue.rotationId` says the pass is managed here.
@@ -29,11 +38,17 @@ export const DEF = {
   // to keep Rotation selected, and the weekday grid hidden, from the moment it's chosen in
   // Settings/Plan through to the first routine being added — there's no queue yet to derive it from.
   scheduleMode: null,
+  // Programmes (#159, lib/programmes.js): { [id]: programme }, merged per programme, and the one
+  // running ({ id, startedOn, pausedOn?, cycle, bump, saved }) or null. Starting one writes its
+  // schedule into `week` or `rotation` above, so everything that reads those follows it.
+  programmes: {}, programme: null,
   exWeights: {}, workouts: [], active: null, customEx: [], gifSize: 'full',
   // Stats activity heatmap metric. Profiles without this key continue to open on time.
   heatmapMetric: 'time',
   // Settings → Units → "Count warm-ups in volume" (#719): off keeps volume to work sets.
   volumeWarmups: false,
+  // Settings → Units → "Count body weight in bodyweight lifts" (#794): off keeps a pull-up at its belt.
+  volumeBodyweight: false,
   // How the active workout is laid out — 'cards' (one exercise at a time with Prev/Next),
   // 'list' (every exercise stacked and scrollable) or 'compact' (that stack stripped to just
   // names and set rows — no media, tags, notes, last-time or progression line). Purely
@@ -63,11 +78,15 @@ export const DEF = {
   reminder: { on: false, time: '08:00', tz: null, nudge: false, tone: 'friendly' }, effort: null, autoBackup: false,
   // Equipment profiles (issue: filter Library/picker/routines by what you actually own —
   // e.g. "Home" vs "Gym" — building on the session-only equipment filter from issue #6).
+  // Since 1.4.4 (#808) each profile is a gym and also keeps that gym's plates, dumbbells, bars and
+  // machine stacks; the top-level plates/dumbbells/barDefaults/stackWeights below are the active
+  // gym's copy, and `invGym` (absent until there is a profile) names the gym that copy belongs to.
+  // How the two are kept in step, and why: lib/gym-inventory.js.
   equipProfiles: [], activeEquipId: null, equipFilterOn: false,
   // Standing per-exercise notes, keyed by exercise id: the gym-specific facts that are true
   // every time you do the movement ("seat 4, pin 7"). Distinct from a routine's `note`, which
   // belongs to one exercise in one plan, and from a session note, which belongs to one day.
-  exNotes: {}, exAliases: {},
+  exNotes: {}, exAliases: {}, exShownName: {},
   // Favourite exercise ids (issue #6) — sorted to the top of the picker/Library. Personal, so
   // it syncs with the profile but is never part of a shared plan bundle (lib/favourites.js).
   favEx: [],
@@ -111,6 +130,10 @@ export const DEF = {
   // A machine's own weight stack, keyed by exercise id: { unit, weights: [5, 11.3, 18.1, …], _ts }
   // (lib/dumbbells.js, issue #688). Absent or empty = the increment decides, as before.
   stackWeights: {},
+  // An exercise's own weight unit, keyed by exercise id: { unit: 'kg' | 'lb' | null, _ts }
+  // (lib/ex-unit.js, issue #657). Shown and typed in that unit, still stored in the profile's.
+  // Absent or null = the profile's unit. Stamped like dbLoad.
+  exUnit: {},
   // Gym check-in cards (see views/CheckIn.jsx). Each is a membership
   // code shown as a QR/barcode at the gym's turnstile — added by typing it, importing a photo
   // of the card, or scanning it. We only ever keep the code's VALUE, never a photo: the image
@@ -141,9 +164,12 @@ export const DEF = {
   // stuck sync then shows as a dot on Home instead. Defaults on; an older profile without the
   // key reads as on (`!== false`).
   connStatus: true,
-  // Whether "Share as image" puts this session's muscle map on the card (sheets.jsx
-  // ShareWorkoutImage, #453). On by default; absent reads as on (`!== false`).
+  // Whether "Share as image" puts this session's muscle map on the card (components/
+  // ShareWorkout.jsx, #453). On by default; absent reads as on (`!== false`).
   shareMap: true,
+  // The other parts of the share card switched off (lib/share-card.js SHARE_ELEMENTS: 'title',
+  // 'hr', 'logo'...). Empty shows them all; absent reads as empty.
+  shareHide: [],
   // The quiet line a device with no server shows ("On this phone only…", "Guest mode…", #454).
   // That is a choice, not a fault, so its × hides it for good; a real problem still shows the bar.
   // Defaults on; an older profile without the key reads as on (`!== false`).
@@ -154,10 +180,16 @@ export const DEF = {
   // and the weight too for an exercise with progression off (nothing else decides it).
   // Absent reads as 'plan' too, which is what the MCP bridge sees on a raw state file.
   startFrom: 'plan',
+  // Warm-ups that build themselves from the work weight (Settings → Workout, lib/warmup-ramp.js):
+  // 'off', 'compounds' or 'all'. Absent reads as off, the way every plan worked before.
+  warmupAuto: 'off',
   // Where "last time" is read from (Settings → During a workout, lib/history.js lastAcrossRoutines,
   // #770): 'routine' is the routine's own last session of the exercise, as it has been since #216;
   // 'any' is its newest session in any workout. Absent reads as 'routine'.
   lastFrom: 'routine',
+  // The rule of a reps exercise whose routine sets none (Settings → Fine-tuning, lib/progression.js
+  // profileRule). Absent reads as 'linear' too, the way the app always behaved.
+  progDefault: 'linear',
   // Per-language choice for translated exercise names: whether the original English name is
   // shown in parentheses next to the translation. Map { '<lang>': boolean }; a missing key
   // (any profile written before this setting existed) reads as shown.
@@ -237,6 +269,14 @@ export function freshState(tag) {
   // Exercise animations: Small (v1.3.11), a thumbnail beside the exercise name that a tap opens,
   // so the first set is on screen without scrolling. DEF stays 'full' for a profile saved before.
   s.gifSize = 'mini'
+  // The streak's freeze rule is asked once on Home (components/StreakRule.jsx). Only the ask is
+  // set here, not a rule: a profile without S.streakRule counts as it always did (lib/streak-rule.js).
+  s.streakRuleAsk = true
+  // The first workout asks once how it should look, one exercise per page or the whole list
+  // (components/LayoutPick.jsx). DEF has no mark: a profile from before never gets asked.
+  s.layoutAsk = true
+  // The brand's green (1.4.5). DEF stays on the old green, so only a copy made here gets this.
+  s.accent = NEW_ACCENT
   return s
 }
 

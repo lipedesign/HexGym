@@ -37,10 +37,12 @@ test('every target has the app group', () => {
 // Task 10 do plano da fase 1 (issue #64): o HexDesign entra como o HexEngine e o HexStore, um pacote
 // local, e o produto vai para os quatro alvos do app, porque o logotipo está nos quatro. Task 8 do
 // plano da fase 2 (issue #95): o HexBody entra do mesmo jeito, só no alvo HexGym, porque só o
-// iPhone mostra o corpo nesta fase; os widgets e o Watch não o têm.
+// iPhone mostra o corpo nesta fase; os widgets e o Watch não o têm. Task 5 do plano da fase 5A (issue
+// #199): o HexSync entra do mesmo jeito, só no alvo HexGym, porque só o iPhone fala com o servidor
+// openGym; o Watch não recebe o token.
 const TARGETS = ['HexGym', 'HexGymWidgets', 'HexGymWatch', 'HexGymWatchWidgets']
-const PACKAGES = { HexDesign: TARGETS, HexBody: ['HexGym'] }
-test('the HexDesign package is linked to the four app targets, and HexBody to the app only', () => {
+const PACKAGES = { HexDesign: TARGETS, HexBody: ['HexGym'], HexSync: ['HexGym'] }
+test('the HexDesign package is linked to the four app targets, and HexBody and HexSync to the app only', () => {
   for (const [name, linked] of Object.entries(PACKAGES)) {
     assert.match(pbx, new RegExp(`relativePath = Packages/${name};`))
     const products = [...pbx.matchAll(new RegExp(`/\\* ${name} \\*/ = \\{\\s*isa = XCSwiftPackageProductDependency;\\s*productName = ${name};`, 'g'))]

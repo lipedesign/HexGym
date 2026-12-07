@@ -200,7 +200,9 @@ import Testing
       if id == "5x5" { return nil }
       return try await engine.starterPlanChanges(id)
     }
-    #expect(changes == ["ppl": .days([]), "upper-lower": .days([2]), "full-body": .unread])
+    // Os quatro planos do openGym 1.4.5 (sem nome no app) também vêm do motor; o hotel troca a terça.
+    #expect(changes == ["ppl": .days([]), "upper-lower": .days([2]), "full-body": .unread,
+                        "home-bw": .days([]), "dumbbells": .days([]), "bands": .days([]), "hotel": .days([2])])
     let model = WeekPlanModel(week: try await engine.week(), routines: try await engine.routines(), plans: plans, changes: changes,
                               text: WeekPlanText(locale: portuguese))
     // A semana continua, o plano que falhou fica na lista com os dias dele, e o que o motor não conhece sai.
