@@ -9,6 +9,11 @@
 // contexto. Uma exceção do JS vira EngineError.javaScript("<mensagem>\n<pilha>"), e o contexto segue
 // usável na chamada seguinte. O load() carrega também o pacote do idioma do aparelho e o en, de
 // Resources/langs (Language.swift).
+//
+// O fetch do motor (issue #26) vai pelo URLSession do motor: o host-web.js do script chama a ponte
+// __hexgymFetch(id, pedido), o Swift faz o pedido e entrega a resposta pelo HexEngine.__settleFetch
+// (id, resposta), no contexto que pediu; o __hexgymFetchAbort(id) cancela a task. Uma chamada que
+// devolve uma Promise, como a do fetch, vai pelo runAsync, que espera a resolução.
 
 import Foundation
 import JavaScriptCore
@@ -31,24 +36,70 @@ public enum EngineError: Error, Equatable, Sendable {
 public actor HexEngine {
   static let logger = Logger(subsystem: "app.hexgym", category: "motor")
 
+  // O prazo de um fetch sem signal. Com signal, o prazo é de quem chamou: o coach do openGym dá até
+  // 25 minutos a um pedido (api/coach/core/adapters/http.js e coach-local.js da 1.4.6).
+  public static let fetchDeadline: Duration = .seconds(30)
+
   // As línguas do aparelho, na ordem de preferência.
   private let languages: [String]
   private var context: JSContext?
   // O global HexEngine que o script cria, com o que runtime.js exporta, o call e os __modules.
   private var engine: JSValue?
   private var info: EngineInfo?
-  // Conta os contextos criados. Um timer guarda o número do contexto que o pediu, e o de um load()
-  // que falhou não dispara no contexto de outro load().
+  // Conta os contextos criados. Um timer ou um fetch guarda o número do contexto que o pediu, e o de
+  // um load() que falhou, ou de um contexto já trocado, não chega ao contexto de outro load().
   private var generation = 0
+  // O URLSession dos fetch do motor (makeSession, ou o dos testes) e o prazo de um fetch sem signal.
+  nonisolated let session: URLSession
+  private let ownsSession: Bool
+  private nonisolated let fetchDeadline: Duration
+  // Os fetch em andamento, que a ponte do abort e o prazo acham sem passar pelo ator.
+  private nonisolated let requests = FetchRequests()
+  // Quem espera o fim de um runAsync, pelo número da chamada, que nunca se repete.
+  private var awaiting: [Int: CheckedContinuation<Data, any Error>] = [:]
+  private var lastAwait = 0
+  // Quantas respostas de fetch chegaram para um contexto que não é mais o do motor e ficaram de
+  // fora. Interno, para os testes saberem que a resposta velha chegou.
+  private(set) var droppedReplies = 0
 
-  public init(languages: [String] = Locale.preferredLanguages) {
-    self.languages = languages
+  // O session troca a rede nos testes, por um URLProtocol de mentira. Sem ele, o motor usa o próprio
+  // (makeSession), e o cancela quando sai.
+  public init(languages: [String] = Locale.preferredLanguages, session: URLSession? = nil) {
+    self.init(languages: languages, session: session, fetchDeadline: Self.fetchDeadline)
   }
 
   // Uma língua só, como se o aparelho tivesse só ela.
-  public init(language: String) {
-    self.init(languages: [language])
+  public init(language: String, session: URLSession? = nil) {
+    self.init(languages: [language], session: session)
   }
+
+  // Com outro prazo para o fetch sem signal: os testes encurtam os 30 s.
+  init(languages: [String], session: URLSession?, fetchDeadline: Duration) {
+    self.languages = languages
+    self.session = session ?? Self.makeSession()
+    self.ownsSession = session == nil
+    self.fetchDeadline = fetchDeadline
+  }
+
+  deinit {
+    if ownsSession { session.invalidateAndCancel() }
+  }
+
+  // O URLSession do motor: sem cookies, sem cache e com os dois prazos do URLSession em 30 minutos,
+  // porque o padrão de 60 s sem bytes cortaria um pedido do coach, que espera a resposta inteira sem
+  // stream. O prazo de verdade é o do signal de quem chamou, ou o fetchDeadline.
+  static func makeSession() -> URLSession {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.httpCookieStorage = nil
+    configuration.httpShouldSetCookies = false
+    configuration.httpCookieAcceptPolicy = .never
+    configuration.urlCache = nil
+    configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+    configuration.timeoutIntervalForRequest = Self.sessionTimeout
+    configuration.timeoutIntervalForResource = Self.sessionTimeout
+    return URLSession(configuration: configuration)
+  }
+  static let sessionTimeout: TimeInterval = 30 * 60
 
   // Avalia o host.js e o script do motor num contexto novo, diz ao motor a língua do aparelho,
   // carrega o pacote do idioma e o en e lê o info(). Da segunda vez em diante, devolve o mesmo, sem
@@ -145,6 +196,45 @@ public actor HexEngine {
     return Data(try Self.text(engine.invokeMethod(method, withArguments: arguments), from: method, in: context).utf8)
   }
 
+  // Chama um método do global HexEngine que devolve uma Promise (ou um valor, que vale como uma já
+  // resolvida) e espera a resolução, sem segurar o ator: os timers, os fetch e as outras chamadas
+  // seguem enquanto isso. Devolve o texto do valor: um texto fica como está, e outro valor vai em
+  // JSON. Uma rejeição vira EngineError.javaScript com a mensagem do erro; um unload() no meio,
+  // EngineError.notLoaded.
+  public func runAsync(_ method: String, _ arguments: [Any]) async throws -> Data {
+    let (context, engine) = try opened()
+    let value = engine.invokeMethod(method, withArguments: arguments) ?? JSValue(undefinedIn: context)
+    try check(context)
+    lastAwait += 1
+    let id = lastAwait
+    return try await withCheckedThrowingContinuation { continuation in
+      awaiting[id] = continuation
+      _ = context.objectForKeyedSubscript("__hexgymAwait")?.call(withArguments: [value as Any, id])
+      if let exception = context.exception {
+        context.exception = nil
+        awaiting.removeValue(forKey: id)?.resume(throwing: EngineError.javaScript(Self.describe(exception)))
+      }
+    }
+  }
+
+  // O fim de um runAsync, de volta ao ator. O de uma chamada que já terminou (por um unload()) não
+  // faz nada.
+  private func finishAwait(_ id: Int, ok: Bool, text: String) {
+    guard let continuation = awaiting.removeValue(forKey: id) else { return }
+    if ok { continuation.resume(returning: Data(text.utf8)) } else { continuation.resume(throwing: EngineError.javaScript(text)) }
+  }
+
+  // Larga o contexto, para o load() seguinte criar outro. Quem espera um runAsync recebe
+  // EngineError.notLoaded, e o que o contexto velho tinha pedido (timers, fetch) não chega ao novo.
+  // Interno, só para os testes.
+  func unload() {
+    (context, engine, info) = (nil, nil, nil)
+    generation += 1
+    let waiting = awaiting
+    awaiting = [:]
+    for continuation in waiting.values { continuation.resume(throwing: EngineError.notLoaded) }
+  }
+
   // O texto que uma chamada devolveu, depois de olhar a exceção dela.
   private static func text(_ value: JSValue?, from method: String, in context: JSContext) throws -> String {
     try check(context)
@@ -176,8 +266,10 @@ public actor HexEngine {
     return "\(message)\n\(lines)"
   }
 
-  // As duas pontes que o host.js guarda. Nenhuma prende o motor: a do log nem usa o ator, e a dos
-  // timers o captura com [weak self], e assim o contexto, que o ator guarda, não guarda o ator.
+  // As pontes que o host.js e o host-web.js guardam. Nenhuma prende o motor: a do log nem usa o
+  // ator, e as outras o capturam com [weak self], e assim o contexto, que o ator guarda, não guarda
+  // o ator. As do fetch rodam fora do ator, porque o JS as chama no meio de uma chamada do ator:
+  // começam e cancelam a task na hora, pelo FetchRequests, e só a resposta volta ao ator.
   private func bridge(_ context: JSContext, generation: Int) {
     let log: @convention(block) @Sendable (String, String) -> Void = { level, text in
       Self.write(level, text)
@@ -192,8 +284,71 @@ public actor HexEngine {
         await self?.fire(id, generation: generation)
       }
     }
+    let settled: @convention(block) @Sendable (Int, Bool, String) -> Void = { [weak self] id, ok, text in
+      Task { [weak self] in await self?.finishAwait(id, ok: ok, text: text) }
+    }
+    let fetch: @convention(block) @Sendable (Int, String) -> Void = { [weak self] id, request in
+      self?.startFetch(id, request, generation: generation)
+    }
+    let abort: @convention(block) @Sendable (Int) -> Void = { [weak self] id in
+      self?.requests.cancel(generation: generation, id: id)
+    }
     context.setObject(log, forKeyedSubscript: "__hexgymLog" as NSString)
     context.setObject(schedule, forKeyedSubscript: "__hexgymSchedule" as NSString)
+    context.setObject(settled, forKeyedSubscript: "__hexgymSettled" as NSString)
+    context.setObject(fetch, forKeyedSubscript: "__hexgymFetch" as NSString)
+    context.setObject(abort, forKeyedSubscript: "__hexgymFetchAbort" as NSString)
+  }
+
+  // Um pedido do fetch do motor, em texto JSON: {url, method, headers, body | body64, signal}
+  // (host-web.js). A task começa aqui mesmo, fora do ator; sem signal, ela tem o fetchDeadline. A
+  // resposta volta ao ator pelo settleFetch, com a geração do contexto que pediu.
+  private nonisolated func startFetch(_ id: Int, _ json: String, generation: Int) {
+    let reply: @Sendable (FetchReply) -> Void = { [weak self] reply in
+      Task { [weak self] in await self?.settleFetch(id, reply.json, generation: generation) }
+    }
+    guard let request = FetchRequest(json) else {
+      reply(.failure("o pedido do motor não é válido", code: nil))
+      return
+    }
+    var urlRequest = URLRequest(url: request.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Self.sessionTimeout)
+    urlRequest.httpMethod = request.method
+    for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
+    urlRequest.httpBody = request.body
+    let requests = requests, deadline = fetchDeadline
+    let task = session.dataTask(with: urlRequest) { data, response, error in
+      // O que o abort tirou não responde: o JS já rejeitou com o AbortError.
+      guard let timedOut = requests.finish(generation: generation, id: id) else { return }
+      if timedOut {
+        reply(.failure("o servidor não respondeu em \(Self.seconds(deadline)) s", code: URLError.timedOut.rawValue))
+      } else if let error {
+        reply(.failure(error.localizedDescription, code: (error as NSError).code))
+      } else if let response = response as? HTTPURLResponse {
+        reply(.from(response, data ?? Data(), requested: request.url))
+      } else {
+        reply(.failure("a resposta não é HTTP", code: nil))
+      }
+    }
+    requests.add(task, generation: generation, id: id, deadline: request.signal ? nil : deadline)
+    task.resume()
+  }
+
+  // A resposta de um fetch, de volta ao ator. A de um contexto que não é mais o do motor fica de fora.
+  private func settleFetch(_ id: Int, _ json: String, generation: Int) {
+    guard generation == self.generation, let context, let engine else {
+      droppedReplies += 1
+      return
+    }
+    _ = engine.invokeMethod("__settleFetch", withArguments: [id, json])
+    guard let exception = context.exception else { return }
+    context.exception = nil
+    Self.logger.error("exceção na resposta de um fetch do motor: \(Self.describe(exception), privacy: .private)")
+  }
+
+  // Um prazo em segundos, como 30 ou 0.2.
+  private static func seconds(_ duration: Duration) -> String {
+    let value = Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    return value == value.rounded() ? String(Int(value)) : String(value)
   }
 
   // Um timer que venceu, de volta ao ator. O do contexto de um load() que falhou, ou já trocado,

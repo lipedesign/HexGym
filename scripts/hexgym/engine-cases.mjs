@@ -151,5 +151,21 @@ export async function buildCases(load) {
   })
   add('terminar à 01:00 o treino que passou da meia-noite', 'session-controller.js', 'step', [night, { type: 'finish' }, instant([2026, 10, 27, 1, 0])])
 
+  // O plano compartilhado (plan-share.js) com dois exercícios personalizados com link (issue #26): o
+  // cleanUrl do media-refs.js limpa cada link pelo URL, na ida e na volta. Sem o URL no motor, o
+  // link se perdia no JavaScriptCore. Um link vem sem esquema; o outro, com um nome de domínio com
+  // acento, que vira xn--, e um espaço na busca. O dia do exported é o de quem grava.
+  const shared = {
+    unit: 'kg', week: { 1: ['rotina-link'] },
+    customEx: [
+      { id: 'custom-remada', n: 'Remada do HexGym', bp: 'back', custom: true, url: 'youtube.com/watch?v=hex123', eq: 'cable', primaries: ['lats'] },
+      { id: 'custom-prancha', n: 'Prancha da Müller', bp: 'waist', custom: true, url: 'https://Müller.de/prancha?x=1 2#topo' },
+    ],
+    routines: [{ id: 'rotina-link', name: 'Costas e core', ex: [{ id: 'custom-remada', sets: 3, reps: 10, weight: 40 }, { id: 'custom-prancha', sets: 2, mode: 'time' }] }],
+  }
+  add('plan-share: o plano de dois exercícios personalizados com link', 'plan-share.js', 'buildPlanBundle', [shared, 'Plano com link'], ['returned.exported'])
+  add('plan-share: o arquivo de plano de outra pessoa com os links como ela digitou', 'plan-share.js', 'parsePlan',
+    [{ opengym_plan: 1, name: 'Plano com link', unit: 'kg', week: shared.week, routines: shared.routines, customEx: shared.customEx }])
+
   return cases
 }
