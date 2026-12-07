@@ -27,6 +27,8 @@
 //     localStorage (o "aviso ao sair" e os minutos de tolerância, lib/forgotten-workout.js) chegam do
 //     Swift, que as guarda no aparelho.
 // O motivation.test.mjs carrega os três arquivos do openGym no Node e compara as saídas com as daqui.
+// Duas partes do lib/challenges.js estão copiadas também, mas pelo tempo: o levelOf e o monthChallenges
+// (levelFrom e monthOf, abaixo), para contar os fatos dos meses numa passada só.
 //
 // Cada ação reproduz uma linha das telas do openGym (frontend/src):
 //   challenges.sync   components/Challenges.jsx:61-80 (o efeito do ChallengesCard: guarda os três do
@@ -45,13 +47,13 @@
 //                     1754-1760 (a chave), 1770-1771 (a hora) e 1806-1813 (o empurrão e o tom). Aqui os
 //                     quatro vão juntos; a permissão de notificação que a chave pede é do Swift.
 import {
-  monthKeyOf, shiftMonth, monthChallenges, savePicks, markDone, progressOf, newlyDone, isGold,
+  monthKeyOf, shiftMonth, pickChallenges, savePicks, markDone, progressOf, newlyDone, isGold, LOOKBACK,
   shelfOf, challengesOn, hiddenFor, cleanChallenges, storedMonth, factsFor, challengeOf, isMonthKey,
 } from '../../../../frontend/src/lib/challenges.js'
 import { MODULES, MODULE, GROUPS, PRESETS, PRESET, isOn, presetOf, applyPreset, setModule } from '../../../../frontend/src/lib/modules.js'
 import { nudgeFor, nudgeMinute, toneOf, lineIndex, NUDGE_TONES, NUDGE_COPY } from '../../../../frontend/src/lib/nudge.js'
 import { excusedOn } from '../../../../frontend/src/lib/day-notes.js'
-import { effectiveRoutineIds } from '../../../../frontend/src/lib/history.js'
+import { effectiveRoutineIds, workoutDay } from '../../../../frontend/src/lib/history.js'
 import { queueOf } from '../../../../frontend/src/lib/queue.js'
 import { fmtNum, isoOf, localTZ } from '../../../../frontend/src/lib/format.js'
 import { DEF } from '../../../../frontend/src/lib/state-core.js'
@@ -142,6 +144,68 @@ export function monthLabel(key, { short = false } = {}) {
 // Se o cartão dos desafios aparece no mês key, como o on do ChallengesCard (Challenges.jsx:55).
 const cardShown = (S, key) => challengesOn(S) && !hiddenFor(S, key) && list(S.workouts).length > 0
 
+// Os fatos de cada mês (factsFor) custam uma passada pela lista inteira dos treinos, por causa do
+// primeiro dia de cada exercício (o firstSeen do desafio newex), e o openGym os conta duas vezes para os
+// desafios de um mês ainda não guardado: o levelOf, dentro do pickChallenges, conta os LOOKBACK meses
+// de antes, e o progressOf conta o mês. Com o histórico grande, cada passada é perto de metade da
+// leitura (engine-load.mjs). Aqui a passada é uma só, com o mês e os LOOKBACK de antes juntos: o fato de
+// um mês não depende dos outros meses pedidos (factsFor, challenges.js:171-192), e o progressOf recebe
+// o dele pelo terceiro argumento, que o openGym deixa aberto para isso (challenges.js:405-407).
+
+// challenges.js:45, a média de semanas de um mês (365,25 / 12 / 7), que o levelOf usa e não exporta.
+const WEEKS_PER_MONTH = 4.348
+
+/**
+ * Cópia de lib/challenges.js:201-231 (levelOf), com os fatos já contados (facts, com os LOOKBACK meses
+ * antes de key) no lugar do factsFor que ela chama: como a pessoa costuma treinar, a média dos meses de
+ * antes contados a partir do primeiro mês com treino. O motivation.test.mjs confere que dá o mesmo que o
+ * levelOf.
+ */
+export function levelFrom(S, key, facts) {
+  let first = null
+  for (const w of Array.isArray(S?.workouts) ? S.workouts : []) {
+    const day = w && workoutDay(w)
+    if (day && (!first || day < first)) first = day
+  }
+  const firstMonth = first ? first.slice(0, 7) : null
+  const keys = []
+  for (let i = 1; i <= LOOKBACK; i++) {
+    const k = shiftMonth(key, -i)
+    if (firstMonth && k >= firstMonth) keys.push(k)
+  }
+  const base = { fresh: !keys.length, months: keys.length, workouts: 0, perWeek: 0, weekRate: 0, volumeKg: 0, prs: 0, pullups: 0, pushups: 0, cardioMin: 0, weighDays: 0, groups: 0 }
+  if (!keys.length) return base
+  const avg = f => keys.reduce((n, k) => n + f(facts[k]), 0) / keys.length
+  const workouts = avg(f => f.workouts)
+  return {
+    ...base,
+    workouts,
+    perWeek: workouts / WEEKS_PER_MONTH,
+    weekRate: avg(f => (f.weeks ? f.weeksTrained / f.weeks : 0)),
+    volumeKg: avg(f => f.volumeKg),
+    prs: avg(f => f.prs),
+    pullups: avg(f => f.pullups),
+    pushups: avg(f => f.pushups),
+    cardioMin: avg(f => f.cardioMin),
+    weighDays: avg(f => f.weighDays),
+    groups: avg(f => f.groups),
+  }
+}
+
+// Os desafios do mês key, como o monthChallenges (challenges.js:373-377: os guardados, ou os do
+// pickChallenges ainda não guardados), e os fatos do mês e dos LOOKBACK meses antes dele, contados numa
+// passada só. O pickChallenges recebe o nível pelo terceiro argumento, o L.
+function monthOf(S, key) {
+  const keys = [key]
+  for (let i = 1; i <= LOOKBACK; i++) keys.push(shiftMonth(key, -i))
+  const facts = factsFor(S, keys)
+  const m = storedMonth(S, key)
+  const month = m && m.picked.length
+    ? { key, picked: m.picked, done: m.done, stored: true }
+    : { key, picked: pickChallenges(S, key, levelFrom(S, key, facts)), done: m ? m.done : [], stored: false }
+  return { month, facts }
+}
+
 // Cada ação: o run muda o rascunho s e devolve o result; o prev é o documento de antes, que só se lê,
 // e o now é o instante da ação em ms.
 export const MOTIVATION_ACTIONS = {
@@ -149,15 +213,15 @@ export const MOTIVATION_ACTIONS = {
     run(s, a, prev, now) {
       const key = monthIn(a, now)
       if (!cardShown(prev, key)) return
-      const month = monthChallenges(prev, key)
-      const fresh = newlyDone(month, progressOf(prev, month))
+      const { month, facts } = monthOf(prev, key)
+      const fresh = newlyDone(month, progressOf(prev, month, facts[key]))
       if (fresh.length) markDone(s, key, fresh, month.picked, now)
       else if (!month.stored) savePicks(s, key, month.picked, now)
       const before = shiftMonth(key, -1)
       const pm = storedMonth(prev, before)
       if (pm && pm.picked.length && !isGold(pm)) {
         const m = { key: before, picked: pm.picked, done: pm.done }
-        const late = newlyDone(m, progressOf(prev, m, factsFor(prev, [before])[before]))
+        const late = newlyDone(m, progressOf(prev, m, facts[before]))
         if (late.length) markDone(s, before, late, pm.picked, now)
       }
     },
@@ -211,8 +275,8 @@ export const MOTIVATION_ACTIONS = {
  */
 export function challenges(S, now) {
   const key = monthOfNow(now)
-  const month = monthChallenges(S, key)
-  const progress = progressOf(S, month)
+  const { month, facts } = monthOf(S, key)
+  const progress = progressOf(S, month, facts[key])
   const unit = S.unit === 'lb' ? 'lb' : 'kg'
   const on = challengesOn(S)
   const hidden = hiddenFor(S, key)
@@ -257,22 +321,27 @@ export function modules(S) {
 
 // O documento que o effectiveRoutineIds e o nudgeFor leem numa agenda que começa no dia first, só com os
 // treinos que podem mudar a resposta deles. Os dois varrem a lista inteira dos treinos várias vezes por
-// dia perguntado (o nudgeFor olha até 15 dias para trás, e cada dia pergunta ao effectiveRoutineIds), e
-// com o histórico grande a agenda de 14 dias passava de 100 ms no jsc sem JIT (engine-load.mjs). Os
-// treinos que eles leem, no openGym 1.4.6:
-//   - lib/nudge.js:79, 89-95 e 102-113: o logged, o treino com o d de um dia que vai de 15 dias antes
-//     do first (o dayBefore do último dia da volta para trás) até o fim da agenda, e o last, o d mais
-//     recente antes do dia, que só para a volta para trás quando é de até 14 dias antes dele;
+// dia perguntado (o nudgeFor volta até 14 dias, e cada dia pergunta ao effectiveRoutineIds), e com o
+// histórico grande a agenda de 14 dias passava de 100 ms no jsc sem JIT (engine-load.mjs). Os treinos
+// que eles leem, no openGym 1.4.6, para um dia iso da agenda (iso a partir do first):
+//   - lib/nudge.js:102-113: a volta para trás, do dia antes do iso até 14 dias antes dele
+//     (NUDGE_LOOKBACK_DAYS), e o dia mais velho da volta do first é o first menos 14; o last, o d mais
+//     recente antes do iso, só encurta a volta;
+//   - lib/nudge.js:79 e 89-95 (missed, de cada dia d da volta): o treino no d, e no dia da passada
+//     (queueLiveOn) o treino no dia antes do d, até o first menos 15;
+//   - lib/queue.js:158-166 (pinState, pelo effectiveRoutineIds do d, com o dayPlan do d numa sessão da
+//     passada já feita): os treinos com o d a partir do começo da semana do d, até 6 dias antes dele, e
+//     para o first menos 14 isso vai até o first menos 20 (o d num sábado, com a semana começando no
+//     domingo);
 //   - lib/queue.js:95-98 (countsFor, pelo isDone do queueRemaining e do pinState): os treinos com o start
-//     a partir do since da passada, ou com o d a partir do startsOn dela;
-//   - lib/queue.js:158-166 (pinState, de um dia com o dayPlan numa sessão da passada): os treinos com o d
-//     a partir do começo da semana do dia perguntado, até 6 dias antes dele, e o dia mais antigo
-//     perguntado é o de 15 dias antes do first.
-// Ficam os treinos com o d a partir de 22 dias antes do first (ou do startsOn da passada, o que vier
-// antes) e os com o start a partir do since dela. Um treino mais velho que o corte só mudaria o last, e
-// sempre para um dia antes da volta de 14 dias, que então anda os 14 dias do mesmo jeito. O
-// motivation.test.mjs confere a agenda inteira contra a do mobile.js do openGym com o documento inteiro,
-// também com o histórico grande do engine-load.mjs.
+//     a partir do since da passada, ou com o d a partir do startsOn dela.
+// O mínimo é então de 20 dias antes do first: 14 da volta e até 6 da semana. Ficam os treinos com o d a
+// partir de 22 dias antes do first, 2 de folga (ou a partir do startsOn da passada, o que vier antes), e
+// os com o start a partir do since dela. Um treino mais velho que o corte só mudaria o last, para um dia
+// antes da volta, que então anda os 14 dias do mesmo jeito. O motivation.test.mjs confere a agenda
+// inteira contra a do mobile.js do openGym com o documento inteiro: o histórico grande do
+// engine-load.mjs (teste 11) e dois casos na fronteira, o treino no first menos 15 (teste 12) e o do
+// pinState no first menos 20 (teste 13), que um corte de 19 dias ou menos derruba.
 function recentFor(S, first) {
   const at = new Date(first + 'T12:00:00')
   at.setDate(at.getDate() - 22)

@@ -42,10 +42,9 @@
 //                        do openGym (as metas escolhidas aqui, e não as do pickChallenges, para o print ter
 //                        um feito e dois pela metade): outubro de ouro (8 treinos, 2 recordes e 3
 //                        exercícios novos, os três feitos) e novembro guardado no domingo, 1º, às 9 h,
-//                        com "Registre seu peso
-//                        em 2 dias" feito (as pesagens de 2 e 9 de novembro) e dois pela metade no
-//                        _fixtureNow: "6 treinos este mês" com 3 e "Levante 35 t este mês" com 18,6 t
-//                        (Task 2 do plano da fase 5C).
+//                        com "Registre seu peso em 2 dias" feito (as pesagens de 2 e 9 de novembro) e
+//                        dois pela metade no _fixtureNow: "6 treinos este mês" com 3 e "Levante 35 t
+//                        este mês" com 18,6 t (Task 2 do plano da fase 5C).
 // O dia-de-descanso e o nada-marcado saem do texto do semana-ppl, trocando só o plano, para o histórico
 // ser o mesmo. Os três da fase 5C saíram do semana-ppl pelas ações do motor (o programa-em-andamento e o
 // rodizio) ou pelo lib do openGym (o veio-do-opengym-1-4-6), num relógio de São Paulo. O carregador leva

@@ -30,7 +30,8 @@ import zlib from 'node:zlib'
 import * as R from './runtime.js'
 import { t } from '../../../../frontend/src/lib/i18n-core.js'
 import { isoOf, localTZ } from '../../../../frontend/src/lib/format.js'
-import { CHALLENGES, KINDS, challengeOf, pickChallenges } from '../../../../frontend/src/lib/challenges.js'
+import { CHALLENGES, KINDS, LOOKBACK, challengeOf, factsFor, levelOf, monthChallenges, pickChallenges, progressOf, shiftMonth } from '../../../../frontend/src/lib/challenges.js'
+import { levelFrom } from './motivation.js'
 import { GROUPS, MODULES, MODULE_IDS, PRESET } from '../../../../frontend/src/lib/modules.js'
 import { TIME_ZONES } from '../../../../scripts/hexgym/engine-cases.mjs'
 import { LOAD_REMINDER, padHistory, withProgramme } from '../../../../scripts/hexgym/engine-load.mjs'
@@ -101,6 +102,14 @@ const challenges = (now = NOW) => noClock(() => JSON.parse(R.challenges(now)))
 const medals = () => noClock(() => JSON.parse(R.medals()))
 const modules = () => noClock(() => JSON.parse(R.modules()))
 const reminderPlan = (now = NOW, days = 14) => noClock(() => JSON.parse(R.reminderPlan(now, days)))
+// Os empurrões dos 7 dias a partir de now, os do buildNudgeNotifications do openGym com o documento
+// inteiro (o motor lê só os treinos recentes, o recentFor). Devolve os dias deles.
+function nudgesLikeOpenGym(mobile, now) {
+  const mine = reminderPlan(now).slots.filter(s => s.kind === 'nudge' && s.at < now + 7 * DAY)
+  const og = mobile.buildNudgeNotifications(doc(), new Date(now))
+  assert.deepEqual(mine.map(s => [s.at, s.title, s.body]), og.map(n => [n.schedule.at.getTime(), n.title, n.body]))
+  return mine.map(s => s.day)
+}
 const gymStatus = (now, leaveGym, graceMin) => noClock(() => JSON.parse(R.gymStatus(now, leaveGym, graceMin)))
 // Uma ação inválida lança TypeError, e o documento fica como estava.
 function rejects(action, now = NOW) {
@@ -162,7 +171,13 @@ test('1. challenges of a profile with no workouts are the three of pickChallenge
   assert.deepEqual(later.items.map(i => i.kind), KINDS)
   assert.deepEqual(later.items.map(i => [i.id, i.n]), pickChallenges(doc(), '2026-11').map(p => [p.id, p.n]))
   assert.equal(later.shown, true); assert.equal(doc().challenges, undefined)
+  // O nível que o motor conta com os fatos de uma passada só (levelFrom) é o do levelOf do openGym: com
+  // os três meses de antes, com só parte deles depois do primeiro treino e sem treino antes.
+  for (const key of ['2026-11', '2026-10', '2026-09', '2026-08']) assert.deepEqual(levelOf_(doc(), key), levelOf(doc(), key), key)
 })
+
+// O levelFrom com os fatos do mês e dos LOOKBACK meses antes dele, contados juntos, como o motor conta.
+const levelOf_ = (S, key) => levelFrom(S, key, factsFor(S, [key, ...Array.from({ length: LOOKBACK }, (_, i) => shiftMonth(key, -i - 1))]))
 
 test('2. the month picked on another device is read as stored, unknown challenge included, and sync keeps it (review focus 1)', () => {
   const stored = { '2026-11': { picked: [{ id: 'workouts', n: 14 }, { id: 'volume', n: 50000, u: 'kg' }, { id: 'streak', n: 3 }], done: ['streak'], at: NOW - 9 * DAY } }
@@ -368,6 +383,12 @@ test('11. reminderPlan with the reminder at 18:00 and workouts on Monday and Thu
       ...mobile.buildNudgeNotifications(whole, new Date(from))].map(n => [n.schedule.at.getTime(), n.title, n.body]).sort((a, b) => a[0] - b[0])
     assert.deepEqual(mine.filter(s => s.kind === 'reminder' || s.at < from + 7 * DAY).map(s => [s.at, s.title, s.body]), og)
     assert.ok(mine.some(s => s.kind === 'reminder'))
+    // Os desafios do mesmo histórico, com os fatos contados numa passada só, são os do monthChallenges e
+    // do progressOf do openGym, que contam duas vezes.
+    const key = isoOf(new Date(from)).slice(0, 7)
+    assert.deepEqual(levelOf_(whole, key), levelOf(whole, key))
+    assert.deepEqual(challenges(from).items.map(i => [i.id, i.n, i.have, i.pct, i.done]),
+      progressOf(whole, monthChallenges(whole, key)).map(p => [p.id, p.n, p.have, p.pct, p.done]))
   }
 })
 
@@ -391,6 +412,18 @@ test('12. the nudge goes out on a planned day with no workout, not on a day with
   assert.deepEqual(nudges().map(s => s.day), ['2026-11-10', '2026-11-11', '2026-11-12'])
   assert.ok(!reminderPlan().slots.some(s => s.day === '2026-11-09'))
   same7()
+  // A fronteira da poda (recentFor), com a passada: no dia em que ela começa, 14 dias antes de hoje
+  // (26/10), o treino da véspera (25/10, 15 dias antes) faz o dia não contar como perdido (nudge.js:93).
+  // Na volta, os outros dias são de descanso, menos dois perdidos (2/11 e 5/11): com o treino da véspera
+  // são dois, e hoje tem empurrão; sem ele seriam três, e hoje calaria. Um corte de 14 dias ou menos
+  // deixaria o treino de fora.
+  const rest = Object.fromEntries([1, 2, 3, 5, 6, 8, 9, 10, 11, 12, 13].map(n => [isoOf(new Date(2026, 10, 9 - n, 12)), 'rest']))
+  const live = { routines: [PUSH, LEGS], week: {}, dayPlan: rest, queue: { ids: ['r-push'], startsOn: '2026-10-26' },
+    workouts: [workout('2026-10-25', 'r-legs')], reminder: { on: true, time: '07:30', nudge: true, tone: 'drill', tz: localTZ() } }
+  open(live)
+  assert.equal(nudgesLikeOpenGym(mobile, NOW)[0], '2026-11-09')
+  open({ ...live, workouts: [] })
+  assert.ok(!nudgesLikeOpenGym(mobile, NOW).includes('2026-11-09'))
   // O lembrete às 20:30 empurra o empurrão para 22:30, depois de 21:30: nenhum.
   act({ type: 'reminder.set', on: true, time: '20:30', nudge: true, tone: 'drill' })
   assert.deepEqual(nudges(), [])
@@ -399,7 +432,7 @@ test('12. the nudge goes out on a planned day with no workout, not on a day with
   assert.deepEqual(reminderPlan().slots, [])
 })
 
-test('13. a day already trained has no nudge, and a workout saved today takes today\'s away', () => {
+test('13. a day already trained has no nudge, and a workout saved today takes today\'s away', async () => {
   const base = { routines: [PUSH], week: { 1: ['r-push'], 2: ['r-push'], 3: ['r-push'] }, workouts: [workout('2026-11-06')],
     reminder: { on: true, time: '07:00', nudge: true, tone: 'friendly', tz: 'America/Sao_Paulo' } }
   open(base)
@@ -419,6 +452,24 @@ test('13. a day already trained has no nudge, and a workout saved today takes to
   open({ ...base, active: { routineId: 'r-push', start: NOW - 600000, entries: [] } })
   assert.deepEqual(reminderPlan().slots.filter(s => s.day === '2026-11-09').map(s => s.kind), [])
   assert.ok(reminderPlan().slots.some(s => s.day === '2026-11-10' && s.kind === 'nudge'))
+  // A fronteira da poda (recentFor), com o pinState: hoje é sábado, 14/11, e a semana começa no domingo.
+  // Uma passada estrita (desde 26/10) com o Push já feito, por um treino registrado depois com a data de
+  // 20/10; o Push marcado para o sábado 31/10, 14 dias antes de hoje, e feito na semana dele, no domingo
+  // 25/10, 20 dias antes, antes da passada. Assim o 31/10 não conta como perdido (queue.js:158-166), e na
+  // volta só o 7/11 e o 11/11, com o Legs marcado, são perdidos: dois, e hoje, com o Legs, tem empurrão.
+  // Sem o treino de 25/10, o 31/10 seria perdido, três, e hoje calaria. Um corte de 19 dias ou menos
+  // deixaria o treino de fora; o mínimo é 20.
+  const mobile = await mobileOf()
+  const saturday = on(5, 10)
+  const since = new Date(2026, 9, 26).getTime()
+  const pinned = { routines: [PUSH, LEGS], week: {}, weekStart: 0, reminder: base.reminder,
+    queue: { ids: ['r-push'], strict: true, since, startsOn: '2026-10-26' },
+    dayPlan: { '2026-10-31': 'r-push', '2026-11-07': 'r-legs', '2026-11-11': 'r-legs', '2026-11-14': 'r-legs' },
+    workouts: [workout('2026-10-20', 'r-push', { id: 'w-registrado-depois', start: since + 3600000, end: since + 7200000 }), workout('2026-10-25')] }
+  open(pinned)
+  assert.deepEqual(nudgesLikeOpenGym(mobile, saturday), ['2026-11-14'])
+  open({ ...pinned, workouts: pinned.workouts.slice(0, 1) })
+  assert.deepEqual(nudgesLikeOpenGym(mobile, saturday), [])
 })
 
 test('14. the 14-day schedule crosses the daylight saving change of Zurich and Auckland without skipping or repeating a day (review focus 2)', () => {
