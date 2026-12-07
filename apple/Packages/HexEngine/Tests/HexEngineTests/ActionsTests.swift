@@ -109,7 +109,8 @@ private func object(_ text: Data) throws -> NSDictionary {
   #expect(routine.muscles["chest"] ?? 0 > 0)
   // Uma ação inválida volta como o TypeError do motor, e nada muda.
   await #expect(throws: EngineError.self) { try await engine.apply(.setSetting(.restSec(5000))) }
-  #expect(try await engine.settings() == DocumentSettings(unit: "kg", body: "male", weekStart: 1, restSec: 90, effort: "none", weighIn: false, bwDaily: "first"))
+  #expect(try await engine.settings() == DocumentSettings(unit: "kg", body: "male", weekStart: 1, restSec: 90, effort: "none", weighIn: false, bwDaily: "first",
+                                                           heatmapMetric: "time", oneRmFormula: "epley", balanceTemplate: "poliquin"))
   // O snapshot vai e volta pelo Swift como veio, e o desfazer devolve a rotina e o dia.
   let deleted = try await engine.apply(.deleteRoutine(id: id))
   let snapshot = try #require(deleted.snapshot)
