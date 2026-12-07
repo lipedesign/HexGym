@@ -38,9 +38,11 @@ private let monday = Date(timeIntervalSince1970: 1_794_218_400)
   _ = try await engine.session(.markSet(entry: 0, set: 0, done: true), now: monday + 60)
 
   #expect(try await engine.watchSetIds(now: monday + 61))
-  #expect(try await !engine.watchSetIds(now: monday + 62))
+  let again = try await engine.watchSetIds(now: monday + 62)
+  #expect(!again)
   let text = try await engine.watchSnapshot(WatchExtras(restAt: 1_794_218_460_000), now: monday + 70)
-  #expect(text.unicodeScalars.allSatisfy(\.isASCII))
+  let ascii = text.unicodeScalars.allSatisfy { $0.isASCII }
+  #expect(ascii)
   let snap = try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
   #expect(snap["v"] as? Int == 1); #expect(snap["now"] as? Double == 1_794_218_470_000)
   let active = try #require(snap["active"] as? [String: Any])
@@ -52,7 +54,8 @@ private let monday = Date(timeIntervalSince1970: 1_794_218_400)
   #expect(!sets.isEmpty); #expect(sids.count == sets.count); #expect(Set(sids).count == sids.count)
   #expect((sets.first?["done"] as? Bool) == true)
   // O documento que o app grava leva os sid.
-  let document = try #require(JSONSerialization.jsonObject(with: try await engine.document()) as? [String: Any])
+  let data = try await engine.document()
+  let document = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
   let saved = try #require((document["active"] as? [String: Any])?["entries"] as? [[String: Any]])
   #expect(saved.flatMap { $0["sets"] as? [[String: Any]] ?? [] }.compactMap { $0["sid"] as? String } == sids)
 }
