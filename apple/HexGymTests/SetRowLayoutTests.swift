@@ -60,6 +60,22 @@ import Testing
     }
   }
 
+  // A marca de feita da série do painel encostava no contorno em AX3 (nota do QA da rodada 2 do PR #162,
+  // conferida na Task 9, issue #138): o círculo cresce com o texto e passava dos 44 pt do alvo. Agora ele
+  // tem sempre a folga de cada lado, e no tamanho padrão o alvo continua com os 44 pt.
+  @Test func theMarkKeepsItsMarginInsideTheOutlineInAX3AndAX5() {         // terceiro comentário da issue #138
+    for type in [DynamicTypeSize.large, .accessibility3, .accessibility5] {
+      for done in [false, true] {
+        let glyph = size(Image(systemName: done ? "checkmark.circle.fill" : "circle").font(.title2), type)
+        let mark = size(Toggle(isOn: .constant(done)) { Text(verbatim: "Série 1 concluída") }.toggleStyle(SetMarkStyle()), type)
+        #expect(mark.width >= glyph.width + 2 * SetMarkStyle.inset, "\(type): marca \(mark.width) pt, círculo \(glyph.width) pt")
+        #expect(mark.height >= glyph.height + 2 * SetMarkStyle.inset, "\(type): marca \(mark.height) pt, círculo \(glyph.height) pt")
+        #expect(mark.width >= HexTarget.minimum); #expect(mark.height >= HexTarget.minimum)
+        if type == .large { #expect(mark.width == HexTarget.minimum, "no tamanho padrão, o alvo continua com 44 pt") }
+      }
+    }
+  }
+
   @Test func bothPillsOfAPairHaveTheWidthOfTheLongerWord() {               // achado 3 do QA do PR #162
     let left = size(SideTag(side: "Esquerda", names: Self.sides), .large).width
     let right = size(SideTag(side: "Direita", names: Self.sides), .large).width

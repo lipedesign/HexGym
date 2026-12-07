@@ -15,7 +15,7 @@
 // Fixo, o painel fica no preto da tela, com uma passagem suave do que rola por baixo dele: a unidade das
 // entradas, no destaque do tema, e o rótulo cinza delas ficam num dos fundos onde podem ficar (#71).
 //
-// O painel do descanso da Task 9 entra no lugar deste, enquanto o descanso conta.
+// O painel do descanso da Task 9 (RestPanel) entra no lugar deste enquanto há descanso.
 import HexDesign
 import HexEngine
 import SwiftUI
@@ -130,7 +130,8 @@ private struct SecondsStepper: View {
 }
 
 // O fundo do painel fixo: o preto da tela, e em cima dele uma passagem de 24 pt do transparente ao preto,
-// para o que rola por baixo sumir sem uma linha dura.
+// para o que rola por baixo sumir sem uma linha dura. O painel do descanso (RestPanel) e o "Pronto" do
+// resumo do fim do treino (FinishSummaryView) usam o mesmo.
 struct PanelBackground: View {
   var body: some View {
     Color.black
